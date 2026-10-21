@@ -33,11 +33,23 @@ export default function ProductCard({ product, onView, onQuickAdd }: ProductCard
     >
       {/* Target Image Container */}
       <div className="relative w-full aspect-[4/5] sm:aspect-square bg-white/5 flex flex-col justify-center items-center">
+        {/* Prominent Stock Out Badge */}
+        {!product.inStock && (
+          <div className="absolute top-3.5 left-3.5 z-20">
+            <span className="px-3 py-1.5 bg-red-600 text-white text-[10px] sm:text-[11px] font-mono font-bold tracking-widest uppercase rounded-lg shadow-xl border border-red-400/40 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              Stock Out
+            </span>
+          </div>
+        )}
+
         <img
           src={product.imageUrl}
           alt={product.name}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-contain p-6 sm:p-8 transition-transform duration-700 ease-out group-hover:scale-110 drop-shadow-2xl"
+          className={`w-full h-full object-contain p-6 sm:p-8 transition-transform duration-700 ease-out group-hover:scale-110 drop-shadow-2xl ${
+            !product.inStock ? 'opacity-70 grayscale-[25%]' : ''
+          }`}
           loading="lazy"
         />
 
@@ -55,8 +67,8 @@ export default function ProductCard({ product, onView, onQuickAdd }: ProductCard
               <span>Add to Cart</span>
             </button>
           ) : (
-            <span className="px-6 py-3 bg-black/60 backdrop-blur-xl border border-white/10 text-white/50 text-[10px] sm:text-xs font-mono tracking-widest uppercase rounded-xl shadow-xl w-full text-center">
-              Sold Out
+            <span className="px-6 py-3 bg-red-600/90 backdrop-blur-xl border border-red-400/30 text-white text-[10px] sm:text-xs font-mono font-bold tracking-widest uppercase rounded-xl shadow-xl w-full text-center">
+              Stock Out
             </span>
           )}
         </div>
@@ -65,21 +77,35 @@ export default function ProductCard({ product, onView, onQuickAdd }: ProductCard
       {/* Info labels */}
       <div className="p-5 flex-1 flex flex-col justify-between bg-gradient-to-b from-transparent to-black/40">
         <div>
-          <span className="text-[9px] font-mono text-white/40 tracking-widest uppercase mb-2 block">
-            {product.category.replace('-', ' ')}
-          </span>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[9px] font-mono text-white/40 tracking-widest uppercase block truncate">
+              {product.category.replace('-', ' ')}
+            </span>
+            {!product.inStock && (
+              <span className="px-2 py-0.5 bg-red-600 text-white text-[9px] font-mono font-bold tracking-wider uppercase rounded shrink-0 shadow-xs">
+                Stock Out
+              </span>
+            )}
+          </div>
           <h3 className="font-serif italic text-base sm:text-lg text-white/90 leading-tight mb-3 line-clamp-2">
             {product.name}
           </h3>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap pt-3 border-t border-white/10">
-          <span className="font-mono text-xs sm:text-sm text-white/40 line-through">
-            TK {originalPrice.toFixed(0)}
-          </span>
-          <span className="font-mono font-bold text-sm sm:text-base text-[#e8dcc4]">
-            NOW TK {product.price.toFixed(0)}
-          </span>
+        <div className="flex items-center justify-between gap-2.5 flex-wrap pt-3 border-t border-white/10">
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-xs sm:text-sm text-white/40 line-through">
+              TK {originalPrice.toFixed(0)}
+            </span>
+            <span className="font-mono font-bold text-sm sm:text-base text-[#e8dcc4]">
+              NOW TK {product.price.toFixed(0)}
+            </span>
+          </div>
+          {!product.inStock && (
+            <span className="text-[10px] font-mono font-bold text-red-400 uppercase tracking-wider">
+              Out of Stock
+            </span>
+          )}
         </div>
       </div>
     </motion.div>

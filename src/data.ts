@@ -193,7 +193,12 @@ export const products: Product[] = [
     description: 'Authentic 6-panel structured fitted cap built with heavy wool-blend twill, flat moldable visor, embroidered eyelets, and a completely closed back. Made to exact circumference measurements for a tailored fit.',
     imageUrl: 'https://ik.imagekit.io/t1q0n1ovm/WhatsApp%20Image%202026-10-04%20at%2023.05.33.jpeg',
     category: 'fitted-caps',
-    sizes: ['7', '7 1/8', '7 1/4', '7 3/8', '7 1/2', '7 5/8', '7 3/4', '8'],
+    sizes: ['M', 'L', 'XL'],
+    sizeStock: {
+      'M': true,
+      'L': true,
+      'XL': true
+    },
     materials: 'Structured Wool-Blend Twill with Moisture-Absorbent Interior Sweatband',
     story: 'Fitted caps are constructed to specific head circumferences with zero straps or snaps. Please consult our attached Fitted Size Guide on this page to select your exact size.',
     features: [

@@ -11,6 +11,12 @@ import { trackEvent } from '../pixel';
 
 const FITTED_SIZE_GUIDE_IMAGE = 'https://ik.imagekit.io/t1q0n1ovm/WhatsApp%20Image%202026-10-04%20at%2023.05.33.jpeg';
 
+export const FITTED_SIZE_DESCRIPTIONS: Record<string, string> = {
+  'M': '7 3/8 (~58.7 cm)',
+  'L': '7 (~55.8 cm)',
+  'XL': '7 1/4 (~57.7 cm)',
+};
+
 interface ProductDetailProps {
   product: Product;
   allProducts: Product[];
@@ -20,12 +26,22 @@ interface ProductDetailProps {
 }
 
 export default function ProductDetail({ product, allProducts, onClose, onAddToCart, onBuyNow }: ProductDetailProps) {
-  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0] || 'One Size');
+  const isFittedCap = product.category?.toLowerCase().includes('fitted') || product.name?.toLowerCase().includes('fitted');
+  const effectiveSizes = isFittedCap ? ['M', 'L', 'XL'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
+
+  const isSizeInStock = (size: string) => {
+    if (!product.inStock) return false;
+    if (product.sizeStock && product.sizeStock[size] !== undefined) {
+      return Boolean(product.sizeStock[size]);
+    }
+    return true;
+  };
+
+  const initialAvailableSize = effectiveSizes.find(s => isSizeInStock(s)) || effectiveSizes[0] || 'One Size';
+  const [selectedSize, setSelectedSize] = useState<string>(initialAvailableSize);
   const [addedNotice, setAddedNotice] = useState<boolean>(false);
   const [currentImage, setCurrentImage] = useState<string>(product.imageUrl);
   const [showFittedGuideModal, setShowFittedGuideModal] = useState<boolean>(false);
-  
-  const isFittedCap = product.category?.toLowerCase().includes('fitted') || product.name?.toLowerCase().includes('fitted');
   
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [bundleSelections, setBundleSelections] = useState<Product[]>([]);
@@ -35,6 +51,20 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
   useEffect(() => {
     setBundleSelections([]);
   }, [selectedOfferId]);
+
+  // Keep selectedSize valid when product changes
+  useEffect(() => {
+    const validSizes = isFittedCap ? ['M', 'L', 'XL'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
+    const isCurrentValid = validSizes.includes(selectedSize) && isSizeInStock(selectedSize);
+    if (!isCurrentValid) {
+      const firstAvailable = validSizes.find(s => isSizeInStock(s));
+      if (firstAvailable) {
+        setSelectedSize(firstAvailable);
+      } else if (validSizes.length > 0) {
+        setSelectedSize(validSizes[0]);
+      }
+    }
+  }, [product, isFittedCap]);
   
   useEffect(() => {
     trackEvent('ViewContent', {
@@ -372,10 +402,12 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
           )}
 
           {/* Size Selection */}
-          {product.sizes.length > 0 && product.sizes[0] !== 'One Size' && (
+          {(isFittedCap || (product.sizes.length > 0 && product.sizes[0] !== 'One Size')) && (
             <div className="mb-6">
               <div className="flex items-center justify-between mb-2">
-                <span className="block text-sm font-medium text-gray-700">Size:</span>
+                <span className="block text-sm font-medium text-gray-700">
+                  {isFittedCap ? 'Select Fitted Size (M, L, XL):' : 'Size:'}
+                </span>
                 {isFittedCap && (
                   <button
                     type="button"
@@ -386,21 +418,94 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap gap-2">
-                {product.sizes.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => setSelectedSize(size)}
-                    className={`min-w-[48px] h-10 px-4 text-sm font-medium rounded-md border transition-all duration-150 ${
-                      selectedSize === size
-                        ? 'border-black bg-black text-white'
-                        : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
+
+              {isFittedCap ? (
+                /* Specialized M, L, XL Size Grid for Fitted Caps */
+                <div className="grid grid-cols-3 gap-2.5">
+                  {(['M', 'L', 'XL'] as const).map((size) => {
+                    const inStock = isSizeInStock(size);
+                    const isSelected = selectedSize === size;
+                    const measurement = FITTED_SIZE_DESCRIPTIONS[size];
+
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        disabled={!inStock}
+                        onClick={() => {
+                          if (inStock) setSelectedSize(size);
+                        }}
+                        className={`relative p-3 rounded-xl border transition-all text-left flex flex-col justify-between ${
+                          !inStock
+                            ? 'border-red-200 bg-red-50/70 text-red-500 cursor-not-allowed opacity-75'
+                            : isSelected
+                            ? 'border-black bg-black text-white shadow-md'
+                            : 'border-gray-200 bg-white text-gray-800 hover:border-gray-400 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 w-full">
+                          <span className="font-mono text-base font-bold">{size}</span>
+                          {!inStock ? (
+                            <span className="text-[9px] font-mono font-bold bg-red-600 text-white px-1.5 py-0.5 rounded uppercase">
+                              Stock Out
+                            </span>
+                          ) : isSelected ? (
+                            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                          ) : null}
+                        </div>
+                        <span className={`text-[10px] font-mono mt-1 ${
+                          !inStock ? 'text-red-400 line-through' : isSelected ? 'text-gray-300' : 'text-gray-500'
+                        }`}>
+                          {measurement}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Standard Size Buttons for non-fitted products */
+                <div className="flex flex-wrap gap-2">
+                  {effectiveSizes.map((size) => {
+                    const inStock = isSizeInStock(size);
+                    const isSelected = selectedSize === size;
+
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        disabled={!inStock}
+                        onClick={() => {
+                          if (inStock) setSelectedSize(size);
+                        }}
+                        className={`min-w-[48px] h-10 px-4 text-sm font-medium rounded-md border transition-all duration-150 ${
+                          !inStock
+                            ? 'border-red-200 bg-red-50 text-red-400 cursor-not-allowed line-through'
+                            : isSelected
+                            ? 'border-black bg-black text-white'
+                            : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500'
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Stock Out Notice */}
+          {(!product.inStock || !isSizeInStock(selectedSize)) && (
+            <div className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between gap-3 text-red-700">
+              <div className="flex items-center gap-2.5">
+                <span className="px-2.5 py-1 bg-red-600 text-white text-[10px] font-mono font-bold uppercase tracking-wider rounded-md shadow-xs">
+                  Stock Out
+                </span>
+                <span className="text-xs font-semibold text-red-900">
+                  {!product.inStock 
+                    ? 'This product is currently completely out of stock.' 
+                    : `Size ${selectedSize} is currently out of stock.`}
+                </span>
               </div>
             </div>
           )}
@@ -409,17 +514,27 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
           <div className="flex flex-col gap-3 mb-8">
             <button
               onClick={handleAdd}
-              disabled={!product.inStock}
-              className="w-full py-4 px-6 border border-black bg-white text-black font-medium text-sm tracking-wide transition-all hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!product.inStock || !isSizeInStock(selectedSize)}
+              className={`w-full py-4 px-6 border font-medium text-sm tracking-wide transition-all ${
+                product.inStock && isSizeInStock(selectedSize)
+                  ? 'border-black bg-white text-black hover:bg-gray-50 cursor-pointer' 
+                  : 'border-red-200 bg-red-50 text-red-600 cursor-not-allowed opacity-90'
+              }`}
             >
-              Add to cart
+              {product.inStock && isSizeInStock(selectedSize) 
+                ? 'Add to cart' 
+                : `Size ${selectedSize} — Stock Out`}
             </button>
             <button
               onClick={handleBuyNow}
-              disabled={!product.inStock}
-              className="w-full py-4 px-6 bg-[#C45E4C] text-white font-medium text-sm tracking-wide transition-all hover:bg-[#a54f40] disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!product.inStock || !isSizeInStock(selectedSize)}
+              className={`w-full py-4 px-6 font-medium text-sm tracking-wide transition-all ${
+                product.inStock && isSizeInStock(selectedSize)
+                  ? 'bg-[#C45E4C] text-white hover:bg-[#a54f40] cursor-pointer' 
+                  : 'bg-gray-200 text-gray-500 cursor-not-allowed opacity-75'
+              }`}
             >
-              Buy it now
+              {product.inStock && isSizeInStock(selectedSize) ? 'Buy it now' : 'Stock Out'}
             </button>
           </div>
 

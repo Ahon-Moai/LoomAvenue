@@ -14,7 +14,7 @@ import { supabase } from './lib/supabase';
 import { products as initialProducts } from './data';
 import { Product } from './types';
 
-const CACHE_KEY = 'aether_products_cache_v3';
+const CACHE_KEY = 'aether_products_cache_v4';
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes cache TTL
 
 const updateCache = (data: Product[]) => {
@@ -85,16 +85,31 @@ export default function App() {
 
   const handleUpdateProduct = async (updatedProduct: Product) => {
     if (supabase) {
-      const { data, error } = await supabase.from('products')
+      let { data, error } = await supabase.from('products')
         .update(updatedProduct)
         .eq('id', updatedProduct.id)
         .select();
         
+      if (error && (error.message?.includes('sizeStock') || error.message?.includes('column'))) {
+        // Fallback if sizeStock column is not yet created in Supabase
+        const { sizeStock, ...productWithoutSizeStock } = updatedProduct;
+        const retry = await supabase.from('products')
+          .update(productWithoutSizeStock)
+          .eq('id', updatedProduct.id)
+          .select();
+        if (!retry.error && retry.data) {
+          data = [{ ...retry.data[0], sizeStock: updatedProduct.sizeStock }];
+          error = null;
+        }
+      }
+
       if (error) {
         console.error('Update failed:', error);
       } else if (data && data.length > 0) {
+        const mergedProduct = { ...updatedProduct, ...data[0] };
+        if (updatedProduct.sizeStock) mergedProduct.sizeStock = updatedProduct.sizeStock;
         setProducts(prev => {
-          const updated = prev.map(p => p.id === updatedProduct.id ? data[0] : p);
+          const updated = prev.map(p => p.id === updatedProduct.id ? mergedProduct : p);
           updateCache(updated);
           return updated;
         });
@@ -113,13 +128,24 @@ export default function App() {
     if (supabase) {
       // Omit the temporary ID so Supabase can generate a valid UUID
       const { id, ...productToInsert } = newProduct;
-      const { data, error } = await supabase.from('products').insert([productToInsert]).select();
+      let { data, error } = await supabase.from('products').insert([productToInsert]).select();
       
+      if (error && (error.message?.includes('sizeStock') || error.message?.includes('column'))) {
+        const { sizeStock, ...insertWithoutSizeStock } = productToInsert;
+        const retry = await supabase.from('products').insert([insertWithoutSizeStock]).select();
+        if (!retry.error && retry.data) {
+          data = [{ ...retry.data[0], sizeStock: newProduct.sizeStock }];
+          error = null;
+        }
+      }
+
       if (error) {
         console.error('Insert failed:', error);
       } else if (data && data.length > 0) {
+        const mergedProduct = { ...newProduct, ...data[0] };
+        if (newProduct.sizeStock) mergedProduct.sizeStock = newProduct.sizeStock;
         setProducts(prev => {
-          const updated = [...prev, data[0]];
+          const updated = [...prev, mergedProduct];
           updateCache(updated);
           return updated;
         });

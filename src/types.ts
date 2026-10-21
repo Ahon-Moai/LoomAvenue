@@ -24,6 +24,7 @@ export interface Product {
   additionalImages?: string[];
   category: string;
   sizes: string[];
+  sizeStock?: Record<string, boolean>;
   materials: string;
   story: string;
   features: string[];
@@ -51,6 +52,7 @@ export interface Collection {
 
 export interface OrderItem {
   productName: string;
+  selectedSize?: string;
   quantity: number;
   price: number;
   selectedOfferName?: string;

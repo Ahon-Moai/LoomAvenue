@@ -4,6 +4,7 @@ export interface ConfirmationOrderData {
   customerPhone?: string;
   items: Array<{
     productName: string;
+    selectedSize?: string;
     quantity: number;
     price: number;
     finalPaidAmount?: number;
@@ -21,9 +22,9 @@ export interface ConfirmationOrderData {
  * Thank you for your order!
  * 
  * Order #LA-1042
- * Black Oversized T-Shirt × 1 — ৳850
+ * Classic 59Fifty Fitted Cap [Size: M] × 1 — ৳95
  * Delivery — ৳60
- * Total — ৳910
+ * Total — ৳155
  */
 export function buildOrderConfirmationMessage(order: ConfirmationOrderData): string {
   const rawName = order.customerName ? order.customerName.trim() : 'Customer';
@@ -41,7 +42,8 @@ export function buildOrderConfirmationMessage(order: ConfirmationOrderData): str
 
   const itemLines = order.items.map(item => {
     const cost = item.finalPaidAmount !== undefined ? item.finalPaidAmount : (item.price * item.quantity);
-    return `${item.productName} × ${item.quantity} — ৳${Math.round(cost)}`;
+    const sizeText = item.selectedSize && item.selectedSize !== 'One Size' ? ` [Size: ${item.selectedSize}]` : '';
+    return `${item.productName}${sizeText} × ${item.quantity} — ৳${Math.round(cost)}`;
   }).join('\n');
 
   const deliveryText = delivery > 0 ? `Delivery — ৳${Math.round(delivery)}` : 'Delivery — Free';

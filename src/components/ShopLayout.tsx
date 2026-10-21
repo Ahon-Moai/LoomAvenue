@@ -233,6 +233,7 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
 
       return { 
         productName: i.product.name, 
+        selectedSize: i.selectedSize,
         quantity: i.quantity, 
         price: i.product.price,
         selectedOfferName: offer ? offer.title : undefined,
