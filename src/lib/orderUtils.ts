@@ -22,7 +22,7 @@ export interface ConfirmationOrderData {
  * Thank you for your order!
  * 
  * Order #LA-1042
- * Classic 59Fifty Fitted Cap [Size: M] × 1 — ৳95
+ * Classic 59Fifty Fitted Cap [Size: 56cm] × 1 — ৳95
  * Delivery — ৳60
  * Total — ৳155
  */

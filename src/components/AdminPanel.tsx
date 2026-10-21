@@ -216,11 +216,11 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
   const handleEdit = (product: Product) => {
     setEditingId(product.id);
     const isFitted = product.category === 'fitted-caps' || product.category?.toLowerCase().includes('fitted');
-    const sizes = isFitted ? ['M', 'L', 'XL'] : (product.sizes || ['One Size']);
+    const sizes = isFitted ? ['56cm', '57cm', '58cm'] : (product.sizes || ['One Size']);
     const sizeStock = product.sizeStock 
       ? { ...product.sizeStock }
       : isFitted 
-      ? { M: true, L: true, XL: true }
+      ? { '56cm': true, '57cm': true, '58cm': true }
       : {};
     setEditForm({ ...product, sizes, sizeStock });
     setIsAdding(false);
@@ -238,8 +238,8 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
       materials: '',
       story: '',
       features: [],
-      sizes: ['M', 'L', 'XL'],
-      sizeStock: { M: true, L: true, XL: true },
+      sizes: ['56cm', '57cm', '58cm'],
+      sizeStock: { '56cm': true, '57cm': true, '58cm': true },
       inStock: true,
       imageUrl: ''
     });
@@ -254,7 +254,7 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
   const handleSave = () => {
     if (editForm) {
       const isFitted = editForm.category === 'fitted-caps' || editForm.category?.toLowerCase().includes('fitted');
-      const sizes = isFitted ? ['M', 'L', 'XL'] : editForm.sizes;
+      const sizes = isFitted ? ['56cm', '57cm', '58cm'] : editForm.sizes;
       const cleanedForm = {
         ...editForm,
         sizes,
@@ -286,9 +286,9 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
       setEditForm({
         ...editForm,
         category: value,
-        sizes: isFitted ? ['M', 'L', 'XL'] : (editForm.sizes.length > 0 ? editForm.sizes : ['One Size']),
+        sizes: isFitted ? ['56cm', '57cm', '58cm'] : (editForm.sizes.length > 0 ? editForm.sizes : ['One Size']),
         sizeStock: isFitted 
-          ? (editForm.sizeStock && Object.keys(editForm.sizeStock).length > 0 ? editForm.sizeStock : { M: true, L: true, XL: true })
+          ? (editForm.sizeStock && Object.keys(editForm.sizeStock).length > 0 ? editForm.sizeStock : { '56cm': true, '57cm': true, '58cm': true })
           : editForm.sizeStock
       });
     } else {
@@ -378,7 +378,7 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
           productName: products[0]?.name || 'Loom Vintage Cap',
           quantity: 1,
           price: 850,
-          selectedSize: 'M',
+          selectedSize: '57cm',
           finalPaidAmount: 850
         }
       ]
@@ -749,7 +749,7 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                             {/* Fitted Cap Size Stock Badges */}
                             {(product.category === 'fitted-caps' || product.category?.toLowerCase().includes('fitted')) && (
                               <div className="flex items-center gap-1">
-                                {(['M', 'L', 'XL'] as const).map(size => {
+                                {(['56cm', '57cm', '58cm'] as const).map(size => {
                                   const sizeInStock = product.sizeStock?.[size] !== false && product.inStock;
                                   return (
                                     <span
@@ -860,8 +860,9 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                                     <span className="text-slate-400 font-bold mr-1">{item.quantity}x</span> {item.productName}
                                   </span>
                                   {item.selectedSize && (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-xs">
-                                      Size: {item.selectedSize}
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-mono text-[11px] font-black bg-amber-400 text-black border border-amber-500 shadow-xs tracking-wide">
+                                      <span className="text-[9px] uppercase font-bold text-amber-950">SIZE:</span>
+                                      <span className="underline decoration-black/40 decoration-1 underline-offset-2">{item.selectedSize}</span>
                                     </span>
                                   )}
                                 </div>
@@ -1402,7 +1403,7 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                       <div>
                         <h4 className="text-xs font-bold font-mono tracking-wider text-slate-800 uppercase flex items-center gap-1.5">
                           <Package className="w-3.5 h-3.5 text-[#FF8A00]" />
-                          <span>Fitted Size Stock (M, L, XL)</span>
+                          <span>Fitted Size Stock (56cm, 57cm, 58cm)</span>
                         </h4>
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           Click each size card to toggle between In Stock and Stock Out.
@@ -1412,9 +1413,9 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                       {[
-                        { size: 'M', label: '7 3/8 (~58.7 cm)' },
-                        { size: 'L', label: '7 (~55.8 cm)' },
-                        { size: 'XL', label: '7 1/4 (~57.7 cm)' }
+                        { size: '56cm', label: 'Circumference 56 cm (~7)' },
+                        { size: '57cm', label: 'Circumference 57 cm (~7 1/8)' },
+                        { size: '58cm', label: 'Circumference 58 cm (~7 1/4)' }
                       ].map(({ size, label }) => {
                         const inStock = editForm.sizeStock?.[size] !== false && editForm.inStock;
 
@@ -1422,13 +1423,13 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                           <div
                             key={size}
                             onClick={() => {
-                              const currentStock = editForm.sizeStock || { M: true, L: true, XL: true };
+                              const currentStock = editForm.sizeStock || { '56cm': true, '57cm': true, '58cm': true };
                               const nextVal = !inStock;
                               const updatedStock = { ...currentStock, [size]: nextVal };
                               const anyInStock = Object.values(updatedStock).some(v => v === true);
                               setEditForm({
                                 ...editForm,
-                                sizes: ['M', 'L', 'XL'],
+                                sizes: ['56cm', '57cm', '58cm'],
                                 sizeStock: updatedStock,
                                 inStock: anyInStock
                               });

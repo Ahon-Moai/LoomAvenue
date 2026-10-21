@@ -11,10 +11,13 @@ import { trackEvent } from '../pixel';
 
 const FITTED_SIZE_GUIDE_IMAGE = 'https://ik.imagekit.io/t1q0n1ovm/WhatsApp%20Image%202026-10-04%20at%2023.05.33.jpeg';
 
+export const FITTED_SIZES = ['56cm', '57cm', '58cm'] as const;
+export type FittedSize = typeof FITTED_SIZES[number];
+
 export const FITTED_SIZE_DESCRIPTIONS: Record<string, string> = {
-  'M': '7 3/8 (~58.7 cm)',
-  'L': '7 (~55.8 cm)',
-  'XL': '7 1/4 (~57.7 cm)',
+  '56cm': 'Circumference 56 cm (~7)',
+  '57cm': 'Circumference 57 cm (~7 1/8)',
+  '58cm': 'Circumference 58 cm (~7 1/4)',
 };
 
 interface ProductDetailProps {
@@ -27,7 +30,7 @@ interface ProductDetailProps {
 
 export default function ProductDetail({ product, allProducts, onClose, onAddToCart, onBuyNow }: ProductDetailProps) {
   const isFittedCap = product.category?.toLowerCase().includes('fitted') || product.name?.toLowerCase().includes('fitted');
-  const effectiveSizes = isFittedCap ? ['M', 'L', 'XL'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
+  const effectiveSizes = isFittedCap ? ['56cm', '57cm', '58cm'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
 
   const isSizeInStock = (size: string) => {
     if (!product.inStock) return false;
@@ -54,7 +57,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
 
   // Keep selectedSize valid when product changes
   useEffect(() => {
-    const validSizes = isFittedCap ? ['M', 'L', 'XL'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
+    const validSizes = isFittedCap ? ['56cm', '57cm', '58cm'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
     const isCurrentValid = validSizes.includes(selectedSize) && isSizeInStock(selectedSize);
     if (!isCurrentValid) {
       const firstAvailable = validSizes.find(s => isSizeInStock(s));
@@ -406,7 +409,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
             <div className="mb-6">
               <div className="flex items-center justify-between mb-2">
                 <span className="block text-sm font-medium text-gray-700">
-                  {isFittedCap ? 'Select Fitted Size (M, L, XL):' : 'Size:'}
+                  {isFittedCap ? 'Select Fitted Size (56cm, 57cm, 58cm):' : 'Size:'}
                 </span>
                 {isFittedCap && (
                   <button
@@ -420,9 +423,9 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
               </div>
 
               {isFittedCap ? (
-                /* Specialized M, L, XL Size Grid for Fitted Caps */
+                /* Specialized 56cm, 57cm, 58cm Size Grid for Fitted Caps */
                 <div className="grid grid-cols-3 gap-2.5">
-                  {(['M', 'L', 'XL'] as const).map((size) => {
+                  {FITTED_SIZES.map((size) => {
                     const inStock = isSizeInStock(size);
                     const isSelected = selectedSize === size;
                     const measurement = FITTED_SIZE_DESCRIPTIONS[size];
