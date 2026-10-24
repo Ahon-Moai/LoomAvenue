@@ -9,7 +9,7 @@ import { X, CheckCircle2, Ruler, Eye, ExternalLink } from 'lucide-react';
 import { Product, Offer } from '../types';
 import { trackEvent } from '../pixel';
 
-const FITTED_SIZE_GUIDE_IMAGE = 'https://ik.imagekit.io/t1q0n1ovm/WhatsApp%20Image%202026-10-04%20at%2023.05.33.jpeg';
+const FITTED_SIZE_GUIDE_IMAGE = 'https://ik.imagekit.io/ecrp2tqh2/WhatsApp%20Image%202026-10-20%20at%2022.20.14.jpeg';
 
 export const FITTED_SIZES = ['56cm', '57cm', '58cm'] as const;
 export type FittedSize = typeof FITTED_SIZES[number];
@@ -377,7 +377,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
             )}
           </div>
 
-          {/* Dedicated Size Chart Button for all Fitted Caps */}
+          {/* Dedicated Measurement Guide Button for all Fitted Caps */}
           {isFittedCap && (
             <div className="mb-6 p-4 bg-gradient-to-r from-amber-50 via-orange-50/80 to-amber-50/40 border border-amber-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3">
@@ -386,10 +386,10 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
                 </div>
                 <div>
                   <h4 className="text-xs font-bold font-mono tracking-wider text-slate-900 uppercase">
-                    Fitted Cap Sizing Chart
+                    Fitted Cap Measurement Guide
                   </h4>
                   <p className="text-[11px] text-slate-600 font-sans mt-0.5 leading-snug">
-                    Consult our sizing chart before ordering to find your exact crown fit.
+                    Consult our measurement guide before ordering to find your exact crown fit.
                   </p>
                 </div>
               </div>
@@ -399,7 +399,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-black hover:bg-neutral-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-150 shadow-sm shrink-0 cursor-pointer active:scale-95"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>View Sizing Chart</span>
+                <span>View Measurement Guide</span>
               </button>
             </div>
           )}
@@ -417,7 +417,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
                     onClick={() => setShowFittedGuideModal(true)}
                     className="text-xs font-mono text-amber-700 hover:text-amber-900 font-bold underline flex items-center gap-1 cursor-pointer"
                   >
-                    <Ruler className="w-3.5 h-3.5" /> Size Chart
+                    <Ruler className="w-3.5 h-3.5" /> Measurement Guide
                   </button>
                 )}
               </div>
@@ -638,7 +638,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
         )}
       </AnimatePresence>
 
-      {/* Fitted Cap Sizing Chart Modal */}
+      {/* Fitted Cap Measurement Guide Modal */}
       <AnimatePresence>
         {showFittedGuideModal && (
           <div className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-md">
@@ -657,10 +657,10 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
                   </div>
                   <div>
                     <h3 className="font-bold text-sm text-gray-900 font-mono tracking-wide uppercase">
-                      Fitted Cap Sizing Guide
+                      Fitted Cap Measurement Guide
                     </h3>
                     <p className="text-[11px] text-gray-500 font-sans">
-                      Official head circumference and fitted cap conversion table
+                      Follow our guide to measure your head circumference (56cm, 57cm, 58cm)
                     </p>
                   </div>
                 </div>
@@ -677,7 +677,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
               <div className="flex-1 overflow-auto p-4 sm:p-6 bg-slate-100/60 flex flex-col items-center justify-center min-h-[300px]">
                 <img
                   src={FITTED_SIZE_GUIDE_IMAGE}
-                  alt="Fitted Cap Sizing Guide"
+                  alt="Fitted Cap Measurement Guide"
                   className="w-full max-h-[62vh] object-contain rounded-xl shadow-lg border border-gray-200 bg-white"
                   loading="eager"
                 />
@@ -686,7 +686,7 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
               {/* Modal Footer */}
               <div className="px-5 py-3.5 bg-white border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="text-gray-500 font-mono text-[11px]">
-                  💡 Measure around your head ~1 inch above your eyebrows.
+                  💡 Measure around your head ~1 inch above your eyebrows with a soft tape measure.
                 </span>
                 <div className="flex items-center gap-2">
                   <a

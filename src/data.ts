@@ -200,12 +200,12 @@ export const products: Product[] = [
       '58cm': true
     },
     materials: 'Structured Wool-Blend Twill with Moisture-Absorbent Interior Sweatband',
-    story: 'Fitted caps are constructed to specific head circumferences with zero straps or snaps. Please consult our attached Fitted Size Guide on this page to select your exact size.',
+    story: 'Fitted caps are constructed to specific head circumferences with zero straps or snaps. Please consult our attached Fitted Measurement Guide on this page to select your exact size.',
     features: [
       'Authentic structured 6-panel high crown silhouette',
       'Flat moldable visor with tonal underbrim',
       'Fitted closed back tailored to head measurement',
-      'Sizing guide attached directly on product page'
+      'Measurement guide attached directly on product page'
     ],
     inStock: true,
     offers: [
