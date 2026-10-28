@@ -1,26 +1,61 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 export default function SharedBackground() {
   const [videoLoaded, setVideoLoaded] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
+    // 1. Instant preload of the poster image
     const img = new Image();
     img.src = "https://ik.imagekit.io/t1q0n1ovm/image.png";
     img.onload = () => setImageLoaded(true);
 
+    // 2. Fallback timer so UI doesn't hang if browser throttles video background
     const preloadFallback = setTimeout(() => {
       setVideoLoaded(true);
-    }, 4000);
+    }, 3500);
+
+    // 3. High-performance Visibility Management: pause video when tab is hidden to save GPU & battery
+    const handleVisibility = () => {
+      if (!videoRef.current) return;
+      if (document.hidden) {
+        videoRef.current.pause();
+      } else {
+        const playPromise = videoRef.current.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            // Silently handle autoplay prevention
+          });
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // 4. Mobile autoplay unlocker: ensure video plays on first user interaction if locked by low-power mode
+    const unlockAutoplay = () => {
+      if (videoRef.current && videoRef.current.paused) {
+        videoRef.current.play().then(() => {
+          setVideoLoaded(true);
+        }).catch(() => {});
+      }
+      window.removeEventListener('touchstart', unlockAutoplay);
+      window.removeEventListener('click', unlockAutoplay);
+    };
+    window.addEventListener('touchstart', unlockAutoplay, { passive: true, once: true });
+    window.addEventListener('click', unlockAutoplay, { passive: true, once: true });
 
     return () => {
       clearTimeout(preloadFallback);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('touchstart', unlockAutoplay);
+      window.removeEventListener('click', unlockAutoplay);
     };
   }, []);
 
   return (
     <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none bg-[#1e1a15]">
-      {/* 1. Low-res Instant Placeholder Background */}
+      {/* 1. Low-res Instant Placeholder Background (zero black flash) */}
       <div 
         className="absolute inset-0 bg-[#1e1a15] bg-cover bg-center filter brightness-[0.55] contrast-[1.05] grayscale-[20%] transition-opacity duration-1000 z-0"
         style={{
@@ -39,8 +74,9 @@ export default function SharedBackground() {
         }}
       />
 
-      {/* Background Video with multiple event triggers for maximum browser compatibility */}
+      {/* 3. Ultra-Optimized Background Video */}
       <video
+        ref={videoRef}
         autoPlay
         loop
         muted
@@ -56,10 +92,13 @@ export default function SharedBackground() {
         onLoadedMetadata={() => setVideoLoaded(true)}
         onPlay={() => setVideoLoaded(true)}
         onPlaying={() => setVideoLoaded(true)}
-        className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 filter brightness-[0.6] contrast-[1.05] grayscale-[20%] z-0 ${
+        className={`absolute inset-0 w-full h-full object-cover transform-gpu transition-opacity duration-700 filter brightness-[0.6] contrast-[1.05] grayscale-[20%] z-0 ${
           videoLoaded ? 'opacity-80 scale-100' : 'opacity-0 scale-102'
         }`}
       >
+        {/* User requested primary video source */}
+        <source src="https://files.feliciteclo.com/videos/the-hidden-ivy-cafe-moewalls-com.mp4" type="video/mp4" />
+        {/* Seamless CDN mirror fallback in case of CORS/network availability */}
         <source src="https://ik.imagekit.io/ecrp2tqh2/the-hidden-ivy-cafe-moewalls-com.mp4" type="video/mp4" />
       </video>
 
