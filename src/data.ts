@@ -1,4 +1,7 @@
 import { Product, Collection } from './types';
+import linenShirtImg from './assets/images/lofi_linen_shirt_1781445685810.jpg';
+import utilityJacketImg from './assets/images/lofi_utility_jacket_1781445701310.jpg';
+import ceramicPotImg from './assets/images/lofi_ceramic_pot_1781445716748.jpg';
 
 export const collections: Collection[] = [
   {
@@ -36,7 +39,7 @@ export const products: Product[] = [
     name: 'Wabi-Sabi Raw Linen Shirt',
     price: 84.00,
     description: 'An oversized relaxed-cut shirt made from organic unbleached linen. Features raw unfinished hems, drop-shoulders, and organic coconut shell buttons. The weave is intentionally visible and imperfect.',
-    imageUrl: '/src/assets/images/lofi_linen_shirt_1781445685810.jpg',
+    imageUrl: linenShirtImg,
     category: 'worn-textiles',
     sizes: ['S', 'M', 'L', 'XL'],
     materials: '100% GOTS Organic Unbleached Flax Linen',
@@ -76,7 +79,7 @@ export const products: Product[] = [
     name: 'Sage Dust Utility Jacket',
     price: 135.00,
     description: 'A structured utility jacket tailored from heavy-duty organic duck cotton. Garment-dyed using plant extract to achieve a dusty sage-olive tone that patinas dynamically at the seams with every wear.',
-    imageUrl: '/src/assets/images/lofi_utility_jacket_1781445701310.jpg',
+    imageUrl: utilityJacketImg,
     category: 'worn-textiles',
     sizes: ['S', 'M', 'L', 'XL'],
     materials: '12oz Heavy Organic Cotton Canvas',
@@ -94,7 +97,7 @@ export const products: Product[] = [
     name: 'Speckled Oatmeal Stoneware Vase',
     price: 52.00,
     description: 'A wood-fired ceramic vessel hand-turned in our small studio. Leaves a portion of the raw textured iron-speckled dark clay exposed at the base, topped with a fluid, satin-matte oatmeal glaze.',
-    imageUrl: '/src/assets/images/lofi_ceramic_pot_1781445716748.jpg',
+    imageUrl: ceramicPotImg,
     category: 'earth-clay',
     sizes: ['One Size'],
     materials: 'Iron-speckled local stoneware clay, organic glaze',

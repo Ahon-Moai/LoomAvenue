@@ -64,6 +64,21 @@ export interface OrderItem {
   bundleSelections?: string[];
 }
 
+export interface Coupon {
+  id: string;
+  code: string;
+  discountType: 'percentage' | 'fixed';
+  discountValue: number;
+  applicableProductIds: string[]; // empty array = valid for all products
+  minOrderAmount?: number;
+  maxUses?: number;
+  usedCount: number;
+  isActive: boolean;
+  expiresAt?: string;
+  description?: string;
+  createdAt: string;
+}
+
 export interface Order {
   id: string;
   customerName: string;
@@ -75,6 +90,8 @@ export interface Order {
   date: string;
   total: number;
   shippingFee?: number;
+  couponCode?: string;
+  couponDiscount?: number;
   items: OrderItem[];
 }
 

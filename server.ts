@@ -4,15 +4,6 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import "dotenv/config";
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      "User-Agent": "aistudio-build",
-    },
-  },
-});
-
 async function startServer() {
   const app = express();
   const PORT = 3000;
@@ -23,10 +14,14 @@ async function startServer() {
   app.post("/api/capi", async (req, res) => {
     try {
       const { eventName, eventData, eventId, url, userAgent, fbp, fbc, email, phone } = req.body;
-      const PIXEL_ID = '1769361844418864';
-      const ACCESS_TOKEN = 'EAAYNnHh3ICUBRxwXDpH8l158G3ZCSd3rWMcZBbrVvQhTaRIEQOuiZAqcuTHely2YsGWNZAEFZB9CtZB41N0slUSQir8VuSq4DaoG8RUEcZBsEdVbdmdcK3dZA7K2iAl67RB0tWxt33lMVYGnHZCN0pT5AeZC9VJTMUjuruuipXW2MZA2I2Aqv9mePPtv0QqSXHLxMmXZBwZDZD';
-      const TEST_EVENT_CODE = 'TEST70193';
-      
+      const PIXEL_ID = process.env.META_PIXEL_ID || '1769361844418864';
+      const ACCESS_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
+      const TEST_EVENT_CODE = process.env.META_TEST_EVENT_CODE;
+
+      if (!ACCESS_TOKEN) {
+        return res.json({ success: false, skipped: true, message: 'META_CAPI_ACCESS_TOKEN not configured' });
+      }
+
       const clientIpAddress = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
 
       // Basic hashing for user data (email, phone)
@@ -43,7 +38,7 @@ async function startServer() {
       if (email) userData.em = [hash(email)];
       if (phone) userData.ph = [hash(phone)];
 
-      const payload = {
+      const payload: Record<string, any> = {
         data: [
           {
             event_name: eventName,
@@ -54,9 +49,12 @@ async function startServer() {
             user_data: userData,
             custom_data: eventData
           }
-        ],
-        test_event_code: TEST_EVENT_CODE
+        ]
       };
+
+      if (TEST_EVENT_CODE) {
+        payload.test_event_code = TEST_EVENT_CODE;
+      }
 
       const response = await fetch(`https://graph.facebook.com/v19.0/${PIXEL_ID}/events?access_token=${ACCESS_TOKEN}`, {
         method: 'POST',
@@ -65,7 +63,6 @@ async function startServer() {
       });
 
       const responseData = await response.json();
-      console.log('CAPI Response:', responseData);
       res.json({ success: true, response: responseData });
     } catch (error) {
       console.error('CAPI Error:', error);
@@ -98,6 +95,15 @@ Do not provide information outside of the scope of the store and headwear produc
         role: m.role === "model" ? "model" : "user",
         parts: [{ text: typeof m.content === "string" ? m.content : "" }]
       }));
+
+      const ai = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
 
       const response = await ai.models.generateContent({
         model: "gemini-2.5-flash",

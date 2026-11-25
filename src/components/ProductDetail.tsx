@@ -5,9 +5,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, CheckCircle2, Ruler, Eye, ExternalLink } from 'lucide-react';
-import { Product, Offer } from '../types';
+import { X, CheckCircle2, Ruler, Eye, ExternalLink, Ticket, Copy, Check } from 'lucide-react';
+import { Product, Offer, Coupon } from '../types';
 import { trackEvent } from '../pixel';
+import { isCouponAvailable } from '../lib/couponUtils';
 
 const FITTED_SIZE_GUIDE_IMAGE = 'https://ik.imagekit.io/ecrp2tqh2/WhatsApp%20Image%202026-10-20%20at%2022.20.14.jpeg';
 
@@ -23,12 +24,13 @@ export const FITTED_SIZE_DESCRIPTIONS: Record<string, string> = {
 interface ProductDetailProps {
   product: Product;
   allProducts: Product[];
+  coupons?: Coupon[];
   onClose: () => void;
   onAddToCart: (product: Product, size: string, offer?: Offer, bundleSelections?: Product[]) => void;
   onBuyNow?: (product: Product, size: string, offer?: Offer, bundleSelections?: Product[]) => void;
 }
 
-export default function ProductDetail({ product, allProducts, onClose, onAddToCart, onBuyNow }: ProductDetailProps) {
+export default function ProductDetail({ product, allProducts, coupons = [], onClose, onAddToCart, onBuyNow }: ProductDetailProps) {
   const isFittedCap = product.category?.toLowerCase().includes('fitted') || product.name?.toLowerCase().includes('fitted');
   const effectiveSizes = isFittedCap ? ['56cm', '57cm', '58cm'] : (product.sizes && product.sizes.length > 0 ? product.sizes : ['One Size']);
 
@@ -49,6 +51,12 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [bundleSelections, setBundleSelections] = useState<Product[]>([]);
   const [isBundleModalOpen, setIsBundleModalOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const eligibleCoupons = coupons.filter(c => {
+    if (!isCouponAvailable(c)) return false;
+    return !c.applicableProductIds || c.applicableProductIds.length === 0 || c.applicableProductIds.includes(product.id);
+  });
   
   // reset bundle selections if selected offer changes
   useEffect(() => {
@@ -157,7 +165,52 @@ export default function ProductDetail({ product, allProducts, onClose, onAddToCa
 
         {/* Right Side: Details & Actions */}
         <div className="w-full md:w-1/2 flex flex-col">
-          <h1 className="text-3xl font-serif text-gray-900 mb-6">{product.name}</h1>
+          <h1 className="text-3xl font-serif text-gray-900 mb-4">{product.name}</h1>
+
+          {eligibleCoupons.length > 0 && (
+            <div className="mb-6 space-y-2">
+              {eligibleCoupons.map(coupon => (
+                <div
+                  key={coupon.id}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Ticket className="w-4 h-4 text-amber-700 shrink-0" />
+                    <div className="min-w-0">
+                      <span className="font-bold text-amber-950">
+                        {coupon.discountType === 'percentage'
+                          ? `${coupon.discountValue}% OFF`
+                          : `TK ${coupon.discountValue} OFF`}
+                      </span>
+                      <span className="text-amber-800 ml-1.5">
+                        with code <strong className="font-mono">{coupon.code}</strong>
+                        {coupon.applicableProductIds && coupon.applicableProductIds.length > 0 ? ' (Item Special)' : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(coupon.code);
+                      setCopiedCode(coupon.code);
+                      setTimeout(() => setCopiedCode(null), 1500);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg font-mono text-[10px] font-bold uppercase shrink-0 cursor-pointer"
+                  >
+                    {copiedCode === coupon.code ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           
           {/* Offers & Price */}
           <div className="mb-6">

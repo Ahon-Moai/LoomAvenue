@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Product, Order } from '../types';
+import { Product, Order, Coupon } from '../types';
 import { 
   ArrowLeft, Save, Edit3, Image as ImageIcon, Package, X, ShoppingBag, 
   LayoutGrid, Clock, Truck, CheckCircle2, Lock, BarChart3, TrendingUp, 
   CreditCard, Plus, Trash2, Search, Bell, Mail, LogOut, DollarSign,
-  ChevronRight, Sparkles, Calendar, Filter, ArrowUpRight, ArrowDownRight, Users, Send
+  ChevronRight, Sparkles, Calendar, Filter, ArrowUpRight, ArrowDownRight, Users, Send,
+  Ticket, Copy, Check, Power
 } from 'lucide-react';
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip, 
@@ -13,16 +14,31 @@ import {
 } from 'recharts';
 import { supabase } from '../lib/supabase';
 import { sendOrderConfirmation } from '../lib/orderUtils';
+import { isCouponExpired } from '../lib/couponUtils';
 
 interface AdminPanelProps {
   products: Product[];
   onUpdateProduct: (p: Product) => void;
   onAddProduct: (p: Product) => void;
   onDeleteProduct: (id: string) => void;
+  coupons: Coupon[];
+  onAddCoupon: (c: Coupon) => void;
+  onUpdateCoupon: (c: Coupon) => void;
+  onDeleteCoupon: (id: string) => void;
   onBack: () => void;
 }
 
-export default function AdminPanel({ products, onUpdateProduct, onAddProduct, onDeleteProduct, onBack }: AdminPanelProps) {
+export default function AdminPanel({
+  products,
+  onUpdateProduct,
+  onAddProduct,
+  onDeleteProduct,
+  coupons,
+  onAddCoupon,
+  onUpdateCoupon,
+  onDeleteCoupon,
+  onBack
+}: AdminPanelProps) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
   const [authPass, setAuthPass] = useState('');
@@ -54,11 +70,41 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
     };
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'products' | 'orders' | 'revenue'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'orders' | 'coupons' | 'revenue'>('products');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Product | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Coupon manager state
+  const [couponModalOpen, setCouponModalOpen] = useState(false);
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [couponForm, setCouponForm] = useState<{
+    code: string;
+    discountType: 'percentage' | 'fixed';
+    discountValue: string;
+    scope: 'all' | 'specific';
+    applicableProductIds: string[];
+    minOrderAmount: string;
+    maxUses: string;
+    expiresAt: string;
+    description: string;
+    isActive: boolean;
+  }>({
+    code: '',
+    discountType: 'percentage',
+    discountValue: '15',
+    scope: 'all',
+    applicableProductIds: [],
+    minOrderAmount: '',
+    maxUses: '',
+    expiresAt: '',
+    description: '',
+    isActive: true
+  });
+  const [couponError, setCouponError] = useState('');
+  const [couponProductSearch, setCouponProductSearch] = useState('');
+  const [copiedCouponId, setCopiedCouponId] = useState<string | null>(null);
   
   const [analyticsYear, setAnalyticsYear] = useState('2026');
   const [analyticsMetric, setAnalyticsMetric] = useState<'revenue' | 'orders'>('revenue');
@@ -97,6 +143,8 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
         date: raw.date || new Date().toISOString(),
         total: typeof raw.total === 'number' ? raw.total : Number(raw.total) || 0,
         shippingFee: typeof raw.shippingFee === 'number' ? raw.shippingFee : Number(raw.shipping_fee) || 70,
+        couponCode: raw.couponCode || raw.coupon_code || undefined,
+        couponDiscount: raw.couponDiscount !== undefined ? Number(raw.couponDiscount) : raw.coupon_discount !== undefined ? Number(raw.coupon_discount) : undefined,
         items: itemsArray.map((i: any) => ({
           productName: i.productName || i.product_name || 'Cap Item',
           quantity: Number(i.quantity) || 1,
@@ -512,6 +560,142 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
     p.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const filteredCoupons = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return coupons;
+    return coupons.filter(c => {
+      const matchesCode = c.code.toLowerCase().includes(q);
+      const matchesDesc = (c.description || '').toLowerCase().includes(q);
+      const matchesProd = c.applicableProductIds.some(pid =>
+        products.find(p => p.id === pid)?.name.toLowerCase().includes(q)
+      );
+      return matchesCode || matchesDesc || matchesProd;
+    });
+  }, [coupons, searchQuery, products]);
+
+  const openLaunchCouponModal = () => {
+    setEditingCouponId(null);
+    setCouponError('');
+    setCouponProductSearch('');
+    setCouponForm({
+      code: '',
+      discountType: 'percentage',
+      discountValue: '15',
+      scope: 'all',
+      applicableProductIds: [],
+      minOrderAmount: '',
+      maxUses: '',
+      expiresAt: '',
+      description: '',
+      isActive: true
+    });
+    setCouponModalOpen(true);
+  };
+
+  const openEditCouponModal = (coupon: Coupon) => {
+    setEditingCouponId(coupon.id);
+    setCouponError('');
+    setCouponProductSearch('');
+    setCouponForm({
+      code: coupon.code,
+      discountType: coupon.discountType,
+      discountValue: String(coupon.discountValue),
+      scope: coupon.applicableProductIds && coupon.applicableProductIds.length > 0 ? 'specific' : 'all',
+      applicableProductIds: coupon.applicableProductIds || [],
+      minOrderAmount: coupon.minOrderAmount ? String(coupon.minOrderAmount) : '',
+      maxUses: coupon.maxUses ? String(coupon.maxUses) : '',
+      expiresAt: coupon.expiresAt || '',
+      description: coupon.description || '',
+      isActive: coupon.isActive
+    });
+    setCouponModalOpen(true);
+  };
+
+  const generateRandomCouponCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const amt = couponForm.discountValue ? Math.round(Number(couponForm.discountValue) || 15) : 15;
+    setCouponForm(prev => ({ ...prev, code: `LOOM${amt}-${suffix}` }));
+  };
+
+  const handleSaveCoupon = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCouponError('');
+
+    const cleanCode = couponForm.code.trim().toUpperCase().replace(/\s+/g, '');
+    if (!cleanCode || cleanCode.length < 2) {
+      setCouponError('Please enter a coupon code (at least 2 characters).');
+      return;
+    }
+
+    const duplicate = coupons.find(
+      c => c.code.toUpperCase() === cleanCode && c.id !== editingCouponId
+    );
+    if (duplicate) {
+      setCouponError(`Coupon code "${cleanCode}" already exists.`);
+      return;
+    }
+
+    const val = parseFloat(couponForm.discountValue);
+    if (isNaN(val) || val <= 0) {
+      setCouponError('Please enter a valid discount value greater than 0.');
+      return;
+    }
+    if (couponForm.discountType === 'percentage' && val > 100) {
+      setCouponError('Percentage discount cannot exceed 100%.');
+      return;
+    }
+
+    if (couponForm.scope === 'specific' && couponForm.applicableProductIds.length === 0) {
+      setCouponError('Please select at least one product for this product-specific coupon, or choose "All Products".');
+      return;
+    }
+
+    const minAmt = couponForm.minOrderAmount ? parseFloat(couponForm.minOrderAmount) : undefined;
+    const maxUses = couponForm.maxUses ? parseInt(couponForm.maxUses, 10) : undefined;
+
+    const existing = editingCouponId ? coupons.find(c => c.id === editingCouponId) : undefined;
+
+    const payload: Coupon = {
+      id: editingCouponId || `cpn-${Date.now()}`,
+      code: cleanCode,
+      discountType: couponForm.discountType,
+      discountValue: val,
+      applicableProductIds: couponForm.scope === 'specific' ? couponForm.applicableProductIds : [],
+      minOrderAmount: minAmt && !isNaN(minAmt) && minAmt > 0 ? minAmt : undefined,
+      maxUses: maxUses && !isNaN(maxUses) && maxUses > 0 ? maxUses : undefined,
+      usedCount: existing ? existing.usedCount : 0,
+      isActive: couponForm.isActive,
+      expiresAt: couponForm.expiresAt || undefined,
+      description: couponForm.description.trim() || undefined,
+      createdAt: existing ? existing.createdAt : new Date().toISOString()
+    };
+
+    if (editingCouponId) {
+      onUpdateCoupon(payload);
+    } else {
+      onAddCoupon(payload);
+    }
+
+    setCouponModalOpen(false);
+    setEditingCouponId(null);
+  };
+
+  const toggleCouponProduct = (productId: string) => {
+    setCouponForm(prev => {
+      const exists = prev.applicableProductIds.includes(productId);
+      return {
+        ...prev,
+        applicableProductIds: exists
+          ? prev.applicableProductIds.filter(id => id !== productId)
+          : [...prev.applicableProductIds, productId]
+      };
+    });
+  };
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-200/80 to-amber-50/40 flex flex-col items-center justify-center p-6 text-slate-800 relative z-50">
@@ -623,6 +807,25 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
               </button>
 
               <button
+                onClick={() => setActiveTab('coupons')}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-semibold transition-all ${
+                  activeTab === 'coupons'
+                    ? 'bg-orange-50 text-[#FF8A00] border-l-4 border-[#FF8A00] rounded-r-xl shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Ticket className="w-4 h-4" />
+                  <span>Coupons & Promos</span>
+                </span>
+                {coupons.length > 0 && (
+                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-orange-100 text-[#FF8A00]">
+                    {coupons.filter(c => c.isActive && !isCouponExpired(c)).length}
+                  </span>
+                )}
+              </button>
+
+              <button
                 onClick={() => setActiveTab('revenue')}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-semibold transition-all ${
                   activeTab === 'revenue'
@@ -654,7 +857,13 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
           <header className="bg-white/80 backdrop-blur-md border-b border-slate-200/70 px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-20">
             <div className="flex items-center gap-3">
               <h2 className="font-bold text-lg text-slate-800 capitalize tracking-tight">
-                {activeTab === 'products' ? 'Product Catalog' : activeTab === 'orders' ? 'Order Management' : 'Revenue Statistics'}
+                {activeTab === 'products'
+                  ? 'Product Catalog'
+                  : activeTab === 'orders'
+                  ? 'Order Management'
+                  : activeTab === 'coupons'
+                  ? 'Coupon Campaigns'
+                  : 'Revenue Statistics'}
               </h2>
             </div>
 
@@ -717,7 +926,7 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                     >
                       <div className="flex items-center gap-4 sm:gap-6">
                         <div className="w-20 h-20 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 p-1 flex-shrink-0 flex items-center justify-center">
-                          {product.imageUrl.startsWith('http') || product.imageUrl.startsWith('/') ? (
+                          {product.imageUrl ? (
                              <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
                           ) : (
                              <div className="w-full h-full flex items-center justify-center text-slate-300"><ImageIcon /></div>
@@ -901,9 +1110,33 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                             </div>
                           ))}
                         </div>
-                        <div className="flex justify-between items-center pt-3 border-t border-slate-200/80 font-mono text-xs">
-                          <span className="text-slate-500 font-bold uppercase tracking-wider">Order Total</span>
-                          <span className="text-orange-600 font-bold text-sm">TK {order.total.toFixed(2)}</span>
+                        {order.couponCode && (
+                          <div className="flex justify-between items-center pt-2 border-t border-slate-200/60 font-mono text-xs text-emerald-700 bg-emerald-50/70 px-2.5 py-1.5 rounded-lg mb-2">
+                            <span className="font-semibold flex items-center gap-1.5">
+                              <Ticket className="w-3.5 h-3.5 shrink-0" />
+                              <span>Applied <strong>{order.couponCode}</strong> (got TK {(order.couponDiscount || 0).toFixed(2)} off)</span>
+                            </span>
+                            <span className="font-bold shrink-0">-TK {(order.couponDiscount || 0).toFixed(2)}</span>
+                          </div>
+                        )}
+                        {order.shippingFee !== undefined && (
+                          <div className="flex justify-between items-center pt-1.5 font-mono text-[11px] text-slate-500">
+                            <span>Delivery Fee</span>
+                            <span>{order.shippingFee === 0 ? 'FREE' : `TK ${order.shippingFee.toFixed(2)}`}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between items-center pt-3 mt-2 border-t border-slate-200/80 font-mono text-xs">
+                          <span className="text-slate-500 font-bold uppercase tracking-wider">
+                            {order.couponCode && (order.couponDiscount || 0) > 0 ? 'Adjusted Order Total' : 'Order Total'}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {order.couponCode && (order.couponDiscount || 0) > 0 && (
+                              <span className="text-slate-400 line-through text-xs">
+                                TK {(order.total + (order.couponDiscount || 0)).toFixed(2)}
+                              </span>
+                            )}
+                            <span className="text-orange-600 font-bold text-sm">TK {order.total.toFixed(2)}</span>
+                          </div>
                         </div>
                       </div>
 
@@ -931,6 +1164,8 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                               customerPhone: order.customerPhone,
                               items: order.items,
                               shippingFee: order.shippingFee,
+                              couponCode: order.couponCode,
+                              couponDiscount: order.couponDiscount,
                               total: order.total
                             }, () => {
                               alert(`Order #${order.id} confirmation message copied to clipboard! Opening WhatsApp / Phone redirect...`);
@@ -961,6 +1196,237 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
                       className="px-4 py-2 bg-[#FF8A00] hover:bg-orange-600 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
                     >
                       + Generate Test Order
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            ) : activeTab === 'coupons' ? (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="space-y-5"
+              >
+                {/* Header Toolbar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-slate-800 text-base">
+                      Launched Coupons ({filteredCoupons.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Create promo codes for all products or target specific items individually
+                    </p>
+                  </div>
+                  <button
+                    onClick={openLaunchCouponModal}
+                    className="px-4 py-2.5 bg-[#FF8A00] hover:bg-[#e07a00] text-white font-semibold text-xs rounded-xl transition-all shadow-md shadow-orange-500/20 flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Launch Coupon
+                  </button>
+                </div>
+
+                {/* Quick Stats */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Coupons</div>
+                      <div className="text-xl font-bold font-mono text-slate-800 mt-1">
+                        {coupons.filter(c => c.isActive && !isCouponExpired(c)).length}
+                      </div>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                      <Ticket className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Product-Specific</div>
+                      <div className="text-xl font-bold font-mono text-slate-800 mt-1">
+                        {coupons.filter(c => c.applicableProductIds && c.applicableProductIds.length > 0).length}
+                      </div>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#FF8A00] flex items-center justify-center">
+                      <Package className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Redemptions</div>
+                      <div className="text-xl font-bold font-mono text-slate-800 mt-1">
+                        {coupons.reduce((sum, c) => sum + (c.usedCount || 0), 0)}
+                      </div>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                      <TrendingUp className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Coupons List */}
+                {filteredCoupons.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-4">
+                    {filteredCoupons.map(coupon => {
+                      const expired = isCouponExpired(coupon);
+                      const maxedOut = coupon.maxUses !== undefined && coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses;
+                      const isStorewide = !coupon.applicableProductIds || coupon.applicableProductIds.length === 0;
+                      const targetedProducts = isStorewide
+                        ? []
+                        : coupon.applicableProductIds
+                            .map(id => products.find(p => p.id === id))
+                            .filter((p): p is Product => Boolean(p));
+
+                      return (
+                        <div
+                          key={coupon.id}
+                          className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                        >
+                          <div className="space-y-2.5 flex-1 min-w-0">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(coupon.code);
+                                  setCopiedCouponId(coupon.id);
+                                  setTimeout(() => setCopiedCouponId(null), 1500);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 text-white font-mono text-sm font-bold tracking-wider hover:bg-slate-800 transition-colors cursor-pointer"
+                                title="Click to copy coupon code"
+                              >
+                                <Ticket className="w-3.5 h-3.5 text-amber-400" />
+                                <span>{coupon.code}</span>
+                                {copiedCouponId === coupon.id ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-3 h-3 text-slate-400" />
+                                )}
+                              </button>
+
+                              <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-[#FF8A00] border border-orange-200 font-mono text-xs font-bold">
+                                {coupon.discountType === 'percentage'
+                                  ? `${coupon.discountValue}% OFF`
+                                  : `TK ${coupon.discountValue} OFF`}
+                              </span>
+
+                              {expired ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold uppercase">
+                                  Expired
+                                </span>
+                              ) : maxedOut ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold uppercase">
+                                  Limit Reached
+                                </span>
+                              ) : coupon.isActive ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 text-[10px] font-bold uppercase">
+                                  Active
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold uppercase">
+                                  Paused
+                                </span>
+                              )}
+
+                              <span className="text-[11px] font-mono text-slate-500">
+                                Used: <strong className="text-slate-800">{coupon.usedCount}</strong>
+                                {coupon.maxUses ? ` / ${coupon.maxUses}` : ''}
+                              </span>
+                            </div>
+
+                            {coupon.description && (
+                              <p className="text-xs text-slate-600">{coupon.description}</p>
+                            )}
+
+                            {/* Product Targeting Display */}
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                                Valid For:
+                              </span>
+                              {isStorewide ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold uppercase">
+                                  All Products (Storewide)
+                                </span>
+                              ) : (
+                                targetedProducts.map(tp => (
+                                  <span
+                                    key={tp.id}
+                                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-semibold"
+                                  >
+                                    {tp.imageUrl && (
+                                      <img src={tp.imageUrl} alt={tp.name} className="w-3.5 h-3.5 object-contain rounded" />
+                                    )}
+                                    {tp.name}
+                                  </span>
+                                ))
+                              )}
+                              {!isStorewide && targetedProducts.length === 0 && (
+                                <span className="text-[11px] text-rose-500 font-medium">
+                                  Selected product(s) no longer in catalog
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Optional Rules Row */}
+                            {(coupon.minOrderAmount || coupon.expiresAt) && (
+                              <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500">
+                                {coupon.minOrderAmount && (
+                                  <span>Min. Eligible Spend: TK {coupon.minOrderAmount}</span>
+                                )}
+                                {coupon.expiresAt && (
+                                  <span>Expires: {coupon.expiresAt}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onUpdateCoupon({ ...coupon, isActive: !coupon.isActive })}
+                              className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                                coupon.isActive
+                                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                              }`}
+                              title={coupon.isActive ? 'Pause coupon' : 'Activate coupon'}
+                            >
+                              <Power className="w-3.5 h-3.5" />
+                              {coupon.isActive ? 'Pause' : 'Activate'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditCouponModal(coupon)}
+                              className="p-2.5 bg-slate-100 hover:bg-orange-50 hover:text-orange-600 text-slate-600 rounded-xl transition-all border border-slate-200/80 cursor-pointer"
+                              title="Edit coupon"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Delete coupon "${coupon.code}"?`)) {
+                                  onDeleteCoupon(coupon.id);
+                                }
+                              }}
+                              className="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl transition-all border border-rose-200/80 cursor-pointer"
+                              title="Delete coupon"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-16 bg-white rounded-2xl border border-slate-200 text-slate-400 flex flex-col items-center justify-center p-6">
+                    <Ticket className="w-10 h-10 mx-auto mb-2 text-slate-300" />
+                    <p className="text-xs font-semibold text-slate-600 mb-1">No coupons launched yet</p>
+                    <p className="text-[11px] text-slate-400 max-w-sm mb-4">
+                      Launch your first promo code and choose whether it applies storewide or only to specific products.
+                    </p>
+                    <button
+                      onClick={openLaunchCouponModal}
+                      className="px-4 py-2 bg-[#FF8A00] hover:bg-[#e07a00] text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" /> Launch First Coupon
                     </button>
                   </div>
                 )}
@@ -1620,6 +2086,273 @@ export default function AdminPanel({ products, onUpdateProduct, onAddProduct, on
               >
                 <Save className="w-4 h-4" /> Save Changes
               </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Launch / Edit Coupon Modal */}
+      <AnimatePresence>
+        {couponModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              className="relative w-full max-w-xl bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto text-slate-800"
+            >
+              <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+                <div>
+                  <h3 className="font-bold text-xl text-slate-800">
+                    {editingCouponId ? 'Edit Coupon Campaign' : 'Launch New Coupon'}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Configure discount value and choose eligible products
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCouponModalOpen(false)}
+                  className="p-2 bg-slate-100 hover:bg-slate-200 rounded-full transition-all text-slate-500 hover:text-slate-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveCoupon} className="space-y-4">
+                {/* Code & Generate */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Coupon Code</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. LOOM20"
+                      value={couponForm.code}
+                      onChange={e => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase().replace(/\s+/g, '') })}
+                      className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-mono font-bold uppercase text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00] focus:ring-2 focus:ring-orange-500/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={generateRandomCouponCode}
+                      className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 transition-colors shrink-0 cursor-pointer"
+                    >
+                      Auto-Generate
+                    </button>
+                  </div>
+                </div>
+
+                {/* Discount Type & Value */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Discount Type</label>
+                    <select
+                      value={couponForm.discountType}
+                      onChange={e => setCouponForm({ ...couponForm, discountType: e.target.value as 'percentage' | 'fixed' })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                    >
+                      <option value="percentage">Percentage (%)</option>
+                      <option value="fixed">Fixed Amount (TK)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      {couponForm.discountType === 'percentage' ? 'Discount (%)' : 'Discount (TK)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max={couponForm.discountType === 'percentage' ? '100' : undefined}
+                      required
+                      value={couponForm.discountValue}
+                      onChange={e => setCouponForm({ ...couponForm, discountValue: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-mono text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                    />
+                  </div>
+                </div>
+
+                {/* Product Applicability Selector */}
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Which Products Can Use This Coupon?
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setCouponForm({ ...couponForm, scope: 'all' })}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        couponForm.scope === 'all'
+                          ? 'bg-orange-50 border-[#FF8A00] text-slate-900 ring-2 ring-orange-500/15'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">All Products (Storewide)</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Applies to every item in catalog</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCouponForm({ ...couponForm, scope: 'specific' })}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        couponForm.scope === 'specific'
+                          ? 'bg-orange-50 border-[#FF8A00] text-slate-900 ring-2 ring-orange-500/15'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">Specific Products Only</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Select exact products below</div>
+                    </button>
+                  </div>
+
+                  {couponForm.scope === 'specific' && (
+                    <div className="space-y-2.5 pt-2 border-t border-slate-200/80">
+                      <div className="flex items-center justify-between gap-2">
+                        <input
+                          type="text"
+                          placeholder="Filter products..."
+                          value={couponProductSearch}
+                          onChange={e => setCouponProductSearch(e.target.value)}
+                          className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#FF8A00]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCouponForm(prev => ({ ...prev, applicableProductIds: products.map(p => p.id) }))}
+                          className="text-[11px] font-semibold text-orange-600 hover:underline px-1.5 cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCouponForm(prev => ({ ...prev, applicableProductIds: [] }))}
+                          className="text-[11px] font-semibold text-slate-500 hover:underline px-1.5 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+
+                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                        {products
+                          .filter(p => p.name.toLowerCase().includes(couponProductSearch.toLowerCase()))
+                          .map(prod => {
+                            const selected = couponForm.applicableProductIds.includes(prod.id);
+                            return (
+                              <label
+                                key={prod.id}
+                                className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                                  selected
+                                    ? 'bg-white border-[#FF8A00] shadow-xs'
+                                    : 'bg-white/70 border-slate-200/80 hover:bg-white'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={selected}
+                                    onChange={() => toggleCouponProduct(prod.id)}
+                                    className="rounded border-slate-300 text-[#FF8A00] focus:ring-[#FF8A00]"
+                                  />
+                                  {prod.imageUrl && (
+                                    <img
+                                      src={prod.imageUrl}
+                                      alt={prod.name}
+                                      className="w-8 h-8 rounded-lg object-contain bg-slate-50 border border-slate-100 shrink-0"
+                                    />
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-800 truncate">{prod.name}</div>
+                                    <div className="text-[10px] text-slate-400 font-mono">{prod.category}</div>
+                                  </div>
+                                </div>
+                                <span className="text-xs font-mono font-bold text-slate-700 shrink-0">
+                                  TK {prod.price.toFixed(0)}
+                                </span>
+                              </label>
+                            );
+                          })}
+                      </div>
+
+                      <div className="text-[11px] font-mono text-slate-500">
+                        Selected: <strong className="text-slate-800">{couponForm.applicableProductIds.length}</strong> product(s)
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Optional Limits */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Min. Spend (TK)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Optional"
+                      value={couponForm.minOrderAmount}
+                      onChange={e => setCouponForm({ ...couponForm, minOrderAmount: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Usage Limit</label>
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="Unlimited"
+                      value={couponForm.maxUses}
+                      onChange={e => setCouponForm({ ...couponForm, maxUses: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Expiry Date</label>
+                    <input
+                      type="date"
+                      value={couponForm.expiresAt}
+                      onChange={e => setCouponForm({ ...couponForm, expiresAt: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Campaign Note (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Launch week special for Fitted Caps"
+                    value={couponForm.description}
+                    onChange={e => setCouponForm({ ...couponForm, description: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-xs text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                  />
+                </div>
+
+                <label className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100 transition-colors">
+                  <span className="text-xs font-bold text-slate-700">Activate Coupon Immediately</span>
+                  <div className="relative flex items-center">
+                    <input
+                      type="checkbox"
+                      checked={couponForm.isActive}
+                      onChange={e => setCouponForm({ ...couponForm, isActive: e.target.checked })}
+                      className="sr-only"
+                    />
+                    <div className={`w-11 h-6 rounded-full transition-colors ${couponForm.isActive ? 'bg-emerald-500' : 'bg-slate-300'}`}></div>
+                    <div className={`absolute left-1 top-1 w-4 h-4 rounded-full bg-white transition-transform ${couponForm.isActive ? 'translate-x-5' : 'translate-x-0'} shadow-sm`}></div>
+                  </div>
+                </label>
+
+                {couponError && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-600">
+                    {couponError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full mt-4 bg-[#FF8A00] hover:bg-[#e07a00] text-white font-bold text-xs uppercase tracking-wider py-3.5 rounded-xl transition-all shadow-md shadow-orange-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Ticket className="w-4 h-4" />
+                  {editingCouponId ? 'Update Coupon' : 'Launch Coupon'}
+                </button>
+              </form>
             </motion.div>
           </div>
         )}

@@ -11,6 +11,8 @@ export interface ConfirmationOrderData {
   }>;
   shippingFee?: number;
   subtotal?: number;
+  couponCode?: string;
+  couponDiscount?: number;
   total: number;
 }
 
@@ -37,7 +39,8 @@ export function buildOrderConfirmationMessage(order: ConfirmationOrderData): str
       const cost = item.finalPaidAmount !== undefined ? item.finalPaidAmount : (item.price * item.quantity);
       return sum + cost;
     }, 0);
-    delivery = Math.max(0, order.total - itemsTotal);
+    const couponSaving = order.couponDiscount || 0;
+    delivery = Math.max(0, order.total - Math.max(0, itemsTotal - couponSaving));
   }
 
   const itemLines = order.items.map(item => {
@@ -46,6 +49,10 @@ export function buildOrderConfirmationMessage(order: ConfirmationOrderData): str
     return `${item.productName}${sizeText} × ${item.quantity} — ৳${Math.round(cost)}`;
   }).join('\n');
 
+  const couponLine = order.couponCode && order.couponDiscount && order.couponDiscount > 0
+    ? `\nCoupon (${order.couponCode}) — -৳${Math.round(order.couponDiscount)}`
+    : '';
+
   const deliveryText = delivery > 0 ? `Delivery — ৳${Math.round(delivery)}` : 'Delivery — Free';
 
   return `Hi ${firstName},
@@ -53,7 +60,7 @@ export function buildOrderConfirmationMessage(order: ConfirmationOrderData): str
 Thank you for your order!
 
 Order #${order.id}
-${itemLines}
+${itemLines}${couponLine}
 ${deliveryText}
 Total — ৳${Math.round(order.total)}`;
 }

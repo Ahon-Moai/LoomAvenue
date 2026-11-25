@@ -12,7 +12,36 @@ import SharedBackground from './components/SharedBackground';
 import AdminPanel from './components/AdminPanel';
 import { supabase } from './lib/supabase';
 import { products as initialProducts } from './data';
-import { Product } from './types';
+import { Product, Coupon } from './types';
+
+const COUPONS_STORAGE_KEY = 'loom_coupons_v1';
+
+const saveCouponsLocal = (data: Coupon[]) => {
+  try {
+    localStorage.setItem(COUPONS_STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.warn('Failed to save coupons to localStorage:', e);
+  }
+};
+
+const normalizeCoupon = (raw: any): Coupon => ({
+  id: raw.id || `cpn-${Date.now()}`,
+  code: String(raw.code || '').trim().toUpperCase(),
+  discountType: raw.discountType || raw.discount_type || 'percentage',
+  discountValue: Number(raw.discountValue ?? raw.discount_value ?? 0),
+  applicableProductIds: Array.isArray(raw.applicableProductIds)
+    ? raw.applicableProductIds
+    : Array.isArray(raw.applicable_product_ids)
+    ? raw.applicable_product_ids
+    : [],
+  minOrderAmount: raw.minOrderAmount !== undefined ? Number(raw.minOrderAmount) : raw.min_order_amount !== undefined ? Number(raw.min_order_amount) : undefined,
+  maxUses: raw.maxUses !== undefined ? Number(raw.maxUses) : raw.max_uses !== undefined ? Number(raw.max_uses) : undefined,
+  usedCount: Number(raw.usedCount ?? raw.used_count ?? 0),
+  isActive: raw.isActive !== undefined ? Boolean(raw.isActive) : raw.is_active !== undefined ? Boolean(raw.is_active) : true,
+  expiresAt: raw.expiresAt || raw.expires_at || undefined,
+  description: raw.description || '',
+  createdAt: raw.createdAt || raw.created_at || new Date().toISOString()
+});
 
 const CACHE_KEY = 'aether_products_cache_v4';
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes cache TTL
@@ -43,6 +72,21 @@ export default function App() {
       // fallback
     }
     return initialProducts;
+  });
+
+  const [coupons, setCoupons] = useState<Coupon[]>(() => {
+    try {
+      const saved = localStorage.getItem(COUPONS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.map(normalizeCoupon);
+        }
+      }
+    } catch (e) {
+      // fallback
+    }
+    return [];
   });
 
   useEffect(() => {
@@ -81,6 +125,22 @@ export default function App() {
     };
     
     fetchProducts();
+
+    const fetchCoupons = async () => {
+      if (!supabase) return;
+      try {
+        const { data, error } = await supabase.from('coupons').select('*');
+        if (data && !error && Array.isArray(data)) {
+          const normalized = data.map(normalizeCoupon);
+          setCoupons(normalized);
+          saveCouponsLocal(normalized);
+        }
+      } catch (err) {
+        console.warn('Supabase coupons fetch skipped, using local storage:', err);
+      }
+    };
+
+    fetchCoupons();
   }, []);
 
   const handleUpdateProduct = async (updatedProduct: Product) => {
@@ -182,6 +242,112 @@ export default function App() {
     });
   };
 
+  const handleAddCoupon = async (newCoupon: Coupon) => {
+    const normalized = normalizeCoupon(newCoupon);
+    setCoupons(prev => {
+      const updated = [normalized, ...prev];
+      saveCouponsLocal(updated);
+      return updated;
+    });
+
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('coupons').insert([normalized]);
+        if (error) {
+          await supabase.from('coupons').insert([{
+            id: normalized.id,
+            code: normalized.code,
+            discount_type: normalized.discountType,
+            discount_value: normalized.discountValue,
+            applicable_product_ids: normalized.applicableProductIds,
+            min_order_amount: normalized.minOrderAmount ?? null,
+            max_uses: normalized.maxUses ?? null,
+            used_count: normalized.usedCount,
+            is_active: normalized.isActive,
+            expires_at: normalized.expiresAt ?? null,
+            description: normalized.description ?? null,
+            created_at: normalized.createdAt
+          }]);
+        }
+      } catch (err) {
+        console.warn('Supabase coupon insert skipped:', err);
+      }
+    }
+  };
+
+  const handleUpdateCoupon = async (updatedCoupon: Coupon) => {
+    const normalized = normalizeCoupon(updatedCoupon);
+    setCoupons(prev => {
+      const updated = prev.map(c => c.id === normalized.id ? normalized : c);
+      saveCouponsLocal(updated);
+      return updated;
+    });
+
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('coupons').update(normalized).eq('id', normalized.id);
+        if (error) {
+          await supabase.from('coupons').update({
+            code: normalized.code,
+            discount_type: normalized.discountType,
+            discount_value: normalized.discountValue,
+            applicable_product_ids: normalized.applicableProductIds,
+            min_order_amount: normalized.minOrderAmount ?? null,
+            max_uses: normalized.maxUses ?? null,
+            used_count: normalized.usedCount,
+            is_active: normalized.isActive,
+            expires_at: normalized.expiresAt ?? null,
+            description: normalized.description ?? null
+          }).eq('id', normalized.id);
+        }
+      } catch (err) {
+        console.warn('Supabase coupon update skipped:', err);
+      }
+    }
+  };
+
+  const handleDeleteCoupon = async (couponId: string) => {
+    setCoupons(prev => {
+      const updated = prev.filter(c => c.id !== couponId);
+      saveCouponsLocal(updated);
+      return updated;
+    });
+
+    if (supabase) {
+      try {
+        await supabase.from('coupons').delete().eq('id', couponId);
+      } catch (err) {
+        console.warn('Supabase coupon delete skipped:', err);
+      }
+    }
+  };
+
+  const handleIncrementCouponUsage = async (couponId: string) => {
+    let nextUsedCount = 1;
+    setCoupons(prev => {
+      const updated = prev.map(c => {
+        if (c.id === couponId) {
+          nextUsedCount = (c.usedCount || 0) + 1;
+          return { ...c, usedCount: nextUsedCount };
+        }
+        return c;
+      });
+      saveCouponsLocal(updated);
+      return updated;
+    });
+
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('coupons').update({ usedCount: nextUsedCount }).eq('id', couponId);
+        if (error) {
+          await supabase.from('coupons').update({ used_count: nextUsedCount }).eq('id', couponId);
+        }
+      } catch (err) {
+        console.warn('Supabase coupon usage increment skipped:', err);
+      }
+    }
+  };
+
   // Smoothly scroll window to the absolute top on view transitions
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
@@ -219,7 +385,13 @@ export default function App() {
             transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1] }}
             className="w-full min-h-screen"
           >
-            <ShopLayout onBackToEntrance={() => setView('entrance')} onAdmin={() => setView('admin')} products={products} />
+            <ShopLayout 
+              onBackToEntrance={() => setView('entrance')} 
+              onAdmin={() => setView('admin')} 
+              products={products}
+              coupons={coupons}
+              onUseCoupon={handleIncrementCouponUsage}
+            />
           </motion.div>
         ) : (
           <motion.div
@@ -235,6 +407,10 @@ export default function App() {
               onUpdateProduct={handleUpdateProduct} 
               onAddProduct={handleAddProduct}
               onDeleteProduct={handleDeleteProduct}
+              coupons={coupons}
+              onAddCoupon={handleAddCoupon}
+              onUpdateCoupon={handleUpdateCoupon}
+              onDeleteCoupon={handleDeleteCoupon}
               onBack={() => setView('entrance')} 
             />
           </motion.div>

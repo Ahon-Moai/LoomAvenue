@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   ShoppingBag, Trash2, Heart, Search, 
   Sparkles, Check, ChevronRight, Menu, X, HelpCircle, 
   Volume2, CheckCircle, Smartphone, ArrowUpRight,
-  Disc, Copy, ArrowLeft, Send
+  Disc, Copy, ArrowLeft, Send, Ticket
 } from 'lucide-react';
-import { Product, CartItem, Collection, Offer, Order } from '../types';
+import { Product, CartItem, Collection, Offer, Order, Coupon } from '../types';
 import { collections } from '../data';
 import ProductCard from './ProductCard';
 import ProductDetail from './ProductDetail';
@@ -21,14 +21,17 @@ import Chatbot from './Chatbot';
 import { supabase } from '../lib/supabase';
 import { trackEvent } from '../pixel';
 import { sendOrderConfirmation } from '../lib/orderUtils';
+import { evaluateCouponForCart } from '../lib/couponUtils';
 
 interface ShopLayoutProps {
   onBackToEntrance: () => void;
   onAdmin: () => void;
   products: Product[];
+  coupons: Coupon[];
+  onUseCoupon: (couponId: string) => void;
 }
 
-export default function ShopLayout({ onBackToEntrance, onAdmin, products }: ShopLayoutProps) {
+export default function ShopLayout({ onBackToEntrance, onAdmin, products, coupons, onUseCoupon }: ShopLayoutProps) {
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
   const [selectedProductDetail, setSelectedProductDetail] = useState<Product | null>(null);
   
@@ -78,6 +81,8 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
       bundleSelections?: string[];
     }>;
     subtotal: number;
+    couponCode?: string;
+    couponDiscount?: number;
     shippingFee: number;
     total: number;
     paymentMethod: string;
@@ -87,6 +92,11 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
     customerPhone: string;
     customerAddress: string;
   } | null>(null);
+
+  // Coupon state
+  const [couponInput, setCouponInput] = useState<string>('');
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Story modal state
   const [isStoryOpen, setIsStoryOpen] = useState<boolean>(false);
@@ -213,12 +223,50 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
     return { originalTotal, finalPaidAmount, savings, sets };
   };
 
+  // Coupon evaluation (reactive to cart and coupon updates)
+  const couponEvaluation = useMemo(() => {
+    if (!appliedCouponCode) {
+      return { valid: false, discountAmount: 0, eligibleSubtotal: 0, eligibleProductIds: [] as string[] };
+    }
+    return evaluateCouponForCart(appliedCouponCode, coupons, cart, products);
+  }, [appliedCouponCode, coupons, cart, products]);
+
+  const couponDiscount = couponEvaluation.valid ? couponEvaluation.discountAmount : 0;
+  const activeCoupon = couponEvaluation.valid ? couponEvaluation.coupon : undefined;
+
+  const handleApplyCoupon = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const code = couponInput.trim().toUpperCase();
+    const result = evaluateCouponForCart(code, coupons, cart, products);
+    if (result.valid && result.coupon) {
+      setAppliedCouponCode(result.coupon.code);
+      setCouponInput(result.coupon.code);
+      setCouponFeedback({
+        type: 'success',
+        message: `Coupon ${result.coupon.code} applied! Saving TK ${result.discountAmount.toFixed(2)}`
+      });
+    } else {
+      setAppliedCouponCode(null);
+      setCouponFeedback({
+        type: 'error',
+        message: result.error || 'Coupon could not be applied.'
+      });
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCouponCode(null);
+    setCouponInput('');
+    setCouponFeedback(null);
+  };
+
   // Basket summary math
   const cartItemCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const cartSubtotal = cart.reduce((acc, item) => acc + getItemPricing(item).finalPaidAmount, 0);
+  const discountedSubtotal = Math.max(0, cartSubtotal - couponDiscount);
   const hasFreeShipping = cart.some(item => item.selectedOffer?.freeShipping);
   const shippingFee = hasFreeShipping ? 0 : (shippingForm.deliveryZone === 'inside' ? 70 : 130);
-  const cartTotal = cartSubtotal + shippingFee;
+  const cartTotal = discountedSubtotal + shippingFee;
 
   const [confirmationStatus, setConfirmationStatus] = useState<string>('');
 
@@ -266,6 +314,8 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
       orderId,
       items: summaryItems,
       subtotal: cartSubtotal,
+      couponCode: activeCoupon?.code,
+      couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
       shippingFee: shippingFee,
       total: cartTotal,
       paymentMethod: shippingForm.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Pay with bKash',
@@ -288,6 +338,8 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
       date: new Date().toISOString(),
       total: cartTotal,
       shippingFee: shippingFee,
+      couponCode: activeCoupon?.code,
+      couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
       items: items
     };
 
@@ -314,7 +366,7 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
 
     if (supabase) {
       try {
-        const orderSnake = {
+        const orderSnake: Record<string, any> = {
           id: orderId,
           customer_name: shippingForm.name,
           customer_email: shippingForm.email,
@@ -328,7 +380,12 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
           items: items
         };
 
-        const orderCamel = {
+        if (activeCoupon && couponDiscount > 0) {
+          orderSnake.coupon_code = activeCoupon.code;
+          orderSnake.coupon_discount = couponDiscount;
+        }
+
+        const orderCamel: Record<string, any> = {
           id: orderId,
           customerName: shippingForm.name,
           customerEmail: shippingForm.email,
@@ -342,11 +399,25 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
           items: items
         };
 
+        if (activeCoupon && couponDiscount > 0) {
+          orderCamel.couponCode = activeCoupon.code;
+          orderCamel.couponDiscount = couponDiscount;
+        }
+
         // Try snake_case column names first (standard Supabase pattern)
-        const res1 = await supabase.from('orders').insert([orderSnake]);
+        let res1 = await supabase.from('orders').insert([orderSnake]);
+        if (res1.error && (res1.error.message?.includes('coupon_code') || res1.error.message?.includes('coupon_discount') || res1.error.message?.includes('column'))) {
+          const { coupon_code, coupon_discount, ...snakeBase } = orderSnake;
+          res1 = await supabase.from('orders').insert([snakeBase]);
+        }
+
         if (res1.error) {
           console.warn('Supabase snake_case insert failed, attempting camelCase:', res1.error.message);
-          const res2 = await supabase.from('orders').insert([orderCamel]);
+          let res2 = await supabase.from('orders').insert([orderCamel]);
+          if (res2.error && (res2.error.message?.includes('couponCode') || res2.error.message?.includes('couponDiscount') || res2.error.message?.includes('column'))) {
+            const { couponCode, couponDiscount: _cd, ...camelBase } = orderCamel;
+            res2 = await supabase.from('orders').insert([camelBase]);
+          }
           if (res2.error) {
             console.error('Supabase order insert error:', res2.error.message, res2.error.details);
           } else {
@@ -360,8 +431,15 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
       }
     }
 
+    if (activeCoupon) {
+      onUseCoupon(activeCoupon.id);
+    }
+
     setCheckoutStep('completed');
     setCart([]); // Reset basket
+    setAppliedCouponCode(null);
+    setCouponInput('');
+    setCouponFeedback(null);
     localStorage.removeItem('flawed_basket');
   };
 
@@ -807,6 +885,7 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
           <ProductDetail
             product={selectedProductDetail}
             allProducts={products}
+            coupons={coupons}
             onClose={() => setSelectedProductDetail(null)}
             onAddToCart={handleAddToCart}
             onBuyNow={(product, size, offer, bundleSelections) => {
@@ -892,6 +971,11 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
                                   {offer && (
                                     <span className="text-[9px] font-mono bg-white/20 text-white px-2 py-0.5 rounded uppercase font-bold tracking-wider">
                                       {offer.title}
+                                    </span>
+                                  )}
+                                  {activeCoupon && couponEvaluation.eligibleProductIds.includes(item.product.id) && (
+                                    <span className="text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded uppercase font-bold tracking-wider">
+                                      {activeCoupon.code} Eligible
                                     </span>
                                   )}
                                 </div>
@@ -988,14 +1072,71 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
                 )}
               </div>
 
-              {/* Drawer footer containing pricing summary and checkout drawer activator */}
+              {/* Drawer footer containing coupon box, pricing summary, and checkout drawer activator */}
               {cart.length > 0 && (
                 <div className="bg-white/5 border-t border-white/20 p-6 space-y-4">
+                  {/* Coupon Input Box */}
+                  <div className="space-y-2">
+                    <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Ticket className="w-3.5 h-3.5 text-white/50 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          placeholder="Coupon code"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          className="w-full bg-white/10 border border-white/20 rounded-lg pl-8 pr-3 py-2 text-xs font-mono uppercase text-white placeholder-white/40 focus:outline-none focus:border-white/50"
+                        />
+                      </div>
+                      {activeCoupon ? (
+                        <button
+                          type="button"
+                          onClick={handleRemoveCoupon}
+                          className="px-3 py-2 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white border border-white/25 rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          Apply
+                        </button>
+                      )}
+                    </form>
+
+                    {appliedCouponCode && !couponEvaluation.valid && (
+                      <div className="text-[11px] font-mono text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+                        <span>{couponEvaluation.error}</span>
+                        <button type="button" onClick={handleRemoveCoupon} className="underline text-white/70 hover:text-white shrink-0">
+                          Clear
+                        </button>
+                      </div>
+                    )}
+
+                    {activeCoupon && couponEvaluation.valid ? (
+                      <div className="text-[11px] font-mono rounded-lg px-2.5 py-1.5 border text-emerald-300 bg-emerald-500/15 border-emerald-400/30">
+                        Coupon {activeCoupon.code} applied! Saving TK {couponDiscount.toFixed(2)}
+                      </div>
+                    ) : !appliedCouponCode && couponFeedback?.type === 'error' ? (
+                      <div className="text-[11px] font-mono rounded-lg px-2.5 py-1.5 border text-rose-300 bg-rose-500/15 border-rose-400/30">
+                        {couponFeedback.message}
+                      </div>
+                    ) : null}
+                  </div>
+
                   <div className="space-y-2 text-xs font-mono text-white/70">
                     <div className="flex justify-between">
                       <span>Subtotal:</span>
                       <span className="font-bold text-white">TK {cartSubtotal.toFixed(2)}</span>
                     </div>
+                    {couponDiscount > 0 && activeCoupon && (
+                      <div className="flex justify-between text-emerald-300">
+                        <span>Coupon ({activeCoupon.code}):</span>
+                        <span className="font-bold">-TK {couponDiscount.toFixed(2)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span>Delivery Charge:</span>
                       <span className="text-white">TK {shippingFee.toFixed(2)}</span>
@@ -1146,6 +1287,46 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
                           <span className="font-mono tracking-wider uppercase font-bold text-pink-400">bKash</span>
                         </label>
                       </div>
+                    </div>
+                    {/* Coupon code in checkout info */}
+                    <div className="p-3 bg-white/5 border border-white/15 rounded-lg space-y-2">
+                      <label className="block text-[10px] font-mono tracking-wider text-white/60 uppercase">
+                        Promo / Coupon Code
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Enter code (optional)"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          className="flex-1 text-xs font-mono uppercase p-2.5 bg-white/10 border border-white/20 rounded-lg focus:outline-none focus:ring-1 focus:ring-white/50 text-white placeholder-white/40"
+                        />
+                        {activeCoupon ? (
+                          <button
+                            type="button"
+                            onClick={handleRemoveCoupon}
+                            className="px-3 py-2 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 rounded-lg font-mono text-[10px] font-bold uppercase cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleApplyCoupon()}
+                            className="px-3.5 py-2 bg-white/20 hover:bg-white/30 text-white border border-white/25 rounded-lg font-mono text-[10px] font-bold uppercase cursor-pointer"
+                          >
+                            Apply
+                          </button>
+                        )}
+                      </div>
+                      {activeCoupon && couponDiscount > 0 ? (
+                        <div className="flex justify-between text-[11px] font-mono text-emerald-300">
+                          <span>Applied {activeCoupon.code}</span>
+                          <span>-TK {couponDiscount.toFixed(2)} (Total: TK {cartTotal.toFixed(2)})</span>
+                        </div>
+                      ) : couponFeedback && couponFeedback.type === 'error' ? (
+                        <p className="text-[11px] font-mono text-rose-300">{couponFeedback.message}</p>
+                      ) : null}
                     </div>
                   </div>
 
@@ -1328,6 +1509,12 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
                       <span>Items Subtotal:</span>
                       <span>TK {(completedOrderSummary?.subtotal || cartSubtotal).toFixed(2)}</span>
                     </div>
+                    {completedOrderSummary?.couponCode && (completedOrderSummary?.couponDiscount || 0) > 0 && (
+                      <div className="flex justify-between text-emerald-400">
+                        <span>Coupon ({completedOrderSummary.couponCode}):</span>
+                        <span>-TK {completedOrderSummary.couponDiscount?.toFixed(2)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-white/70">
                       <span>Delivery Fee:</span>
                       <span>
@@ -1375,6 +1562,8 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
                             finalPaidAmount: i.finalPaidAmount
                           })),
                           shippingFee: completedOrderSummary.shippingFee,
+                          couponCode: completedOrderSummary.couponCode,
+                          couponDiscount: completedOrderSummary.couponDiscount,
                           total: completedOrderSummary.total
                         } : {
                           id: lastOrderId || `ORD-${Date.now().toString().slice(-6)}`,
@@ -1387,6 +1576,8 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products }: Shop
                             finalPaidAmount: getItemPricing(i).finalPaidAmount
                           })),
                           shippingFee: shippingFee,
+                          couponCode: activeCoupon?.code,
+                          couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
                           total: cartTotal
                         };
 
