@@ -5,6 +5,7 @@
 
 import { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { X } from 'lucide-react';
 import EntranceScreen from './components/EntranceScreen';
 import ShopLayout from './components/ShopLayout';
 import CustomCursor from './components/CustomCursor';
@@ -59,6 +60,7 @@ const updateCache = (data: Product[]) => {
 
 export default function App() {
   const [view, setView] = useState<'entrance' | 'shop' | 'admin'>('entrance');
+  const [showEnterImageModal, setShowEnterImageModal] = useState<boolean>(false);
   const [products, setProducts] = useState<Product[]>(() => {
     try {
       const cached = localStorage.getItem(CACHE_KEY);
@@ -353,6 +355,15 @@ export default function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
   }, [view]);
 
+  useEffect(() => {
+    if (!showEnterImageModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowEnterImageModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showEnterImageModal]);
+
   return (
     <div className="w-full min-h-screen bg-transparent overflow-x-clip selection:bg-earth-300 selection:text-earth-950">
       {/* Hidden preloaded video to ensure instant playback when navigating to Entrance/Worn Textiles/Earth & Clay */}
@@ -374,7 +385,13 @@ export default function App() {
             transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1] }}
             className="w-full h-full"
           >
-            <EntranceScreen onEnter={() => setView('shop')} onAdmin={() => setView('admin')} />
+            <EntranceScreen
+              onEnter={() => {
+                setShowEnterImageModal(true);
+                setView('shop');
+              }}
+              onAdmin={() => setView('admin')}
+            />
           </motion.div>
         ) : view === 'shop' ? (
           <motion.div
@@ -413,6 +430,44 @@ export default function App() {
               onDeleteCoupon={handleDeleteCoupon}
               onBack={() => setView('entrance')} 
             />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Glass Modal shown when Enter is clicked */}
+      <AnimatePresence>
+        {showEnterImageModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            onClick={() => setShowEnterImageModal(false)}
+            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/55 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 12 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-[92vw] sm:max-w-lg bg-white/10 backdrop-blur-2xl border border-white/25 rounded-2xl p-2 sm:p-3 shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
+            >
+              <button
+                type="button"
+                onClick={() => setShowEnterImageModal(false)}
+                aria-label="Close modal"
+                className="absolute top-3.5 right-3.5 sm:top-4.5 sm:right-4.5 z-10 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md border border-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <img
+                src="https://spiderverse.bd/TESt.jpeg"
+                alt="Featured announcement"
+                referrerPolicy="no-referrer"
+                className="block max-w-full max-h-[82vh] w-auto h-auto object-contain rounded-xl"
+              />
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
