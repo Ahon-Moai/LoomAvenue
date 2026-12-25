@@ -462,7 +462,7 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
               <img
-                src="https://ik.imagekit.io/aelqqxy6a/WhatsApp%20Image%202026-12-08%20at%2001.19.47.jpeg"
+                src="https://ik.imagekit.io/aelqqxy6a/0a59aa30-4257-4b31-b2fa-6717603faacc.jpg"
                 alt="Featured announcement"
                 referrerPolicy="no-referrer"
                 className="block max-w-full max-h-[82vh] w-auto h-auto object-contain rounded-xl"
