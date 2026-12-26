@@ -101,3 +101,9 @@ export interface AudioTrack {
   url: string;
   author: string;
 }
+
+export interface AnnouncementBar {
+  text: string;
+  icon: string;
+  enabled: boolean;
+}

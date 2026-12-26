@@ -11,7 +11,7 @@ import {
   Volume2, CheckCircle, Smartphone, ArrowUpRight,
   Disc, Copy, ArrowLeft, Send, Ticket
 } from 'lucide-react';
-import { Product, CartItem, Collection, Offer, Order, Coupon } from '../types';
+import { Product, CartItem, Collection, Offer, Order, Coupon, AnnouncementBar } from '../types';
 import { collections } from '../data';
 import ProductCard from './ProductCard';
 import ProductDetail from './ProductDetail';
@@ -29,9 +29,10 @@ interface ShopLayoutProps {
   products: Product[];
   coupons: Coupon[];
   onUseCoupon: (couponId: string) => void;
+  announcement: AnnouncementBar;
 }
 
-export default function ShopLayout({ onBackToEntrance, onAdmin, products, coupons, onUseCoupon }: ShopLayoutProps) {
+export default function ShopLayout({ onBackToEntrance, onAdmin, products, coupons, onUseCoupon, announcement }: ShopLayoutProps) {
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
   const [selectedProductDetail, setSelectedProductDetail] = useState<Product | null>(null);
   
@@ -473,26 +474,29 @@ export default function ShopLayout({ onBackToEntrance, onAdmin, products, coupon
     <div id="shop-container" className="min-h-screen bg-transparent text-earth-100 font-sans relative pb-24 flex flex-col justify-between">
       
       {/* ULTRA-PREMIUM TICKER ANNOUNCEMENT STRIP */}
-      <div className="w-full bg-black/30 backdrop-blur-md text-earth-200 py-2 overflow-hidden whitespace-nowrap border-b border-white/10 select-none relative z-50">
-        <style>{`
-          @keyframes marquee {
-            0% { transform: translate3d(0, 0, 0); }
-            100% { transform: translate3d(-50%, 0, 0); }
-          }
-          .animate-marquee-slow {
-            display: inline-flex;
-            width: max-content;
-            animation: marquee 35s linear infinite;
-          }
-        `}</style>
-        <div className="animate-marquee-slow flex items-center gap-16 text-[9.5px] font-mono tracking-[0.22em] uppercase text-stone-300 font-semibold pr-16">
-          {[...Array(12)].map((_, i) => (
-            <div key={i} className="flex items-center gap-2 shrink-0">
-              <span className="text-orange-400">✨</span> NEW WEBSITE. NEW PRIVILEGE. ENJOY A FLAT 7% OFF ALL ONLINE ORDERS THROUGHOUT JULY.
-            </div>
-          ))}
+      {announcement.enabled && announcement.text.trim().length > 0 && (
+        <div className="w-full bg-black/30 backdrop-blur-md text-earth-200 py-2 overflow-hidden whitespace-nowrap border-b border-white/10 select-none relative z-50">
+          <style>{`
+            @keyframes marquee {
+              0% { transform: translate3d(0, 0, 0); }
+              100% { transform: translate3d(-50%, 0, 0); }
+            }
+            .animate-marquee-slow {
+              display: inline-flex;
+              width: max-content;
+              animation: marquee 35s linear infinite;
+            }
+          `}</style>
+          <div className="animate-marquee-slow flex items-center gap-16 text-[9.5px] font-mono tracking-[0.22em] uppercase text-stone-300 font-semibold pr-16">
+            {[...Array(12)].map((_, i) => (
+              <div key={i} className="flex items-center gap-2 shrink-0">
+                {announcement.icon && <span className="text-orange-400">{announcement.icon}</span>}
+                <span>{announcement.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* REVERSED-PROXY COMPLIANT GLASS-PHORIUM HEADER */}
       <header className={`sticky top-0 z-40 transition-all duration-500 ease-in-out ${

@@ -13,7 +13,29 @@ import SharedBackground from './components/SharedBackground';
 import AdminPanel from './components/AdminPanel';
 import { supabase } from './lib/supabase';
 import { products as initialProducts } from './data';
-import { Product, Coupon } from './types';
+import { Product, Coupon, AnnouncementBar } from './types';
+
+const ANNOUNCEMENT_STORAGE_KEY = 'loom_announcement_v1';
+
+export const DEFAULT_ANNOUNCEMENT: AnnouncementBar = {
+  text: 'NEW WEBSITE. NEW PRIVILEGE. ENJOY A FLAT 7% OFF ALL ONLINE ORDERS THROUGHOUT JULY.',
+  icon: '✨',
+  enabled: true,
+};
+
+const saveAnnouncementLocal = (data: AnnouncementBar) => {
+  try {
+    localStorage.setItem(ANNOUNCEMENT_STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.warn('Failed to save announcement to localStorage:', e);
+  }
+};
+
+const normalizeAnnouncement = (raw: any): AnnouncementBar => ({
+  text: typeof raw?.text === 'string' ? raw.text : DEFAULT_ANNOUNCEMENT.text,
+  icon: typeof raw?.icon === 'string' ? raw.icon : DEFAULT_ANNOUNCEMENT.icon,
+  enabled: raw?.enabled !== undefined ? Boolean(raw.enabled) : true,
+});
 
 const COUPONS_STORAGE_KEY = 'loom_coupons_v1';
 
@@ -91,6 +113,18 @@ export default function App() {
     return [];
   });
 
+  const [announcement, setAnnouncement] = useState<AnnouncementBar>(() => {
+    try {
+      const saved = localStorage.getItem(ANNOUNCEMENT_STORAGE_KEY);
+      if (saved) {
+        return normalizeAnnouncement(JSON.parse(saved));
+      }
+    } catch (e) {
+      // fallback
+    }
+    return DEFAULT_ANNOUNCEMENT;
+  });
+
   useEffect(() => {
     // Supabase sync with client-side cache fallback for high efficiency
     const fetchProducts = async () => {
@@ -143,6 +177,26 @@ export default function App() {
     };
 
     fetchCoupons();
+
+    const fetchAnnouncement = async () => {
+      if (!supabase) return;
+      try {
+        const { data, error } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', 'announcement_bar')
+          .maybeSingle();
+        if (data?.value && !error) {
+          const normalized = normalizeAnnouncement(data.value);
+          setAnnouncement(normalized);
+          saveAnnouncementLocal(normalized);
+        }
+      } catch (err) {
+        console.warn('Supabase announcement fetch skipped, using local storage:', err);
+      }
+    };
+
+    fetchAnnouncement();
   }, []);
 
   const handleUpdateProduct = async (updatedProduct: Product) => {
@@ -350,6 +404,27 @@ export default function App() {
     }
   };
 
+  const handleUpdateAnnouncement = async (nextAnnouncement: AnnouncementBar) => {
+    const normalized = normalizeAnnouncement(nextAnnouncement);
+    setAnnouncement(normalized);
+    saveAnnouncementLocal(normalized);
+
+    if (supabase) {
+      try {
+        await supabase.from('site_settings').upsert(
+          {
+            key: 'announcement_bar',
+            value: normalized,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'key' }
+        );
+      } catch (err) {
+        console.warn('Supabase announcement save skipped, saved locally:', err);
+      }
+    }
+  };
+
   // Smoothly scroll window to the absolute top on view transitions
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
@@ -408,6 +483,7 @@ export default function App() {
               products={products}
               coupons={coupons}
               onUseCoupon={handleIncrementCouponUsage}
+              announcement={announcement}
             />
           </motion.div>
         ) : (
@@ -428,6 +504,9 @@ export default function App() {
               onAddCoupon={handleAddCoupon}
               onUpdateCoupon={handleUpdateCoupon}
               onDeleteCoupon={handleDeleteCoupon}
+              announcement={announcement}
+              defaultAnnouncement={DEFAULT_ANNOUNCEMENT}
+              onUpdateAnnouncement={handleUpdateAnnouncement}
               onBack={() => setView('entrance')} 
             />
           </motion.div>

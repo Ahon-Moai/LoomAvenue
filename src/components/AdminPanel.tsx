@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Product, Order, Coupon } from '../types';
+import { Product, Order, Coupon, AnnouncementBar } from '../types';
 import { 
   ArrowLeft, Save, Edit3, Image as ImageIcon, Package, X, ShoppingBag, 
   LayoutGrid, Clock, Truck, CheckCircle2, Lock, BarChart3, TrendingUp, 
   CreditCard, Plus, Trash2, Search, Bell, Mail, LogOut, DollarSign,
   ChevronRight, Sparkles, Calendar, Filter, ArrowUpRight, ArrowDownRight, Users, Send,
-  Ticket, Copy, Check, Power
+  Ticket, Copy, Check, Power, Megaphone, RotateCcw
 } from 'lucide-react';
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip, 
@@ -25,6 +25,9 @@ interface AdminPanelProps {
   onAddCoupon: (c: Coupon) => void;
   onUpdateCoupon: (c: Coupon) => void;
   onDeleteCoupon: (id: string) => void;
+  announcement: AnnouncementBar;
+  defaultAnnouncement: AnnouncementBar;
+  onUpdateAnnouncement: (a: AnnouncementBar) => void;
   onBack: () => void;
 }
 
@@ -37,6 +40,9 @@ export default function AdminPanel({
   onAddCoupon,
   onUpdateCoupon,
   onDeleteCoupon,
+  announcement,
+  defaultAnnouncement,
+  onUpdateAnnouncement,
   onBack
 }: AdminPanelProps) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -70,11 +76,19 @@ export default function AdminPanel({
     };
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'products' | 'orders' | 'coupons' | 'revenue'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'orders' | 'coupons' | 'announcement' | 'revenue'>('products');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Product | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Announcement bar editor state
+  const [announcementForm, setAnnouncementForm] = useState<AnnouncementBar>(announcement);
+  const [announcementSaved, setAnnouncementSaved] = useState(false);
+
+  useEffect(() => {
+    setAnnouncementForm(announcement);
+  }, [announcement]);
 
   // Coupon manager state
   const [couponModalOpen, setCouponModalOpen] = useState(false);
@@ -826,6 +840,18 @@ export default function AdminPanel({
               </button>
 
               <button
+                onClick={() => setActiveTab('announcement')}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-semibold transition-all ${
+                  activeTab === 'announcement'
+                    ? 'bg-orange-50 text-[#FF8A00] border-l-4 border-[#FF8A00] rounded-r-xl shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                }`}
+              >
+                <Megaphone className="w-4 h-4" />
+                <span>Announcement Bar</span>
+              </button>
+
+              <button
                 onClick={() => setActiveTab('revenue')}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-semibold transition-all ${
                   activeTab === 'revenue'
@@ -863,6 +889,8 @@ export default function AdminPanel({
                   ? 'Order Management'
                   : activeTab === 'coupons'
                   ? 'Coupon Campaigns'
+                  : activeTab === 'announcement'
+                  ? 'Announcement Bar'
                   : 'Revenue Statistics'}
               </h2>
             </div>
@@ -1430,6 +1458,149 @@ export default function AdminPanel({
                     </button>
                   </div>
                 )}
+              </motion.div>
+            ) : activeTab === 'announcement' ? (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="space-y-6 max-w-3xl"
+              >
+                <div>
+                  <h3 className="font-bold text-slate-800 text-base">Top Auto-Scroll Announcement Bar</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Edit the scrolling ticker message shown at the very top of your shop page.
+                  </p>
+                </div>
+
+                {/* Live Preview */}
+                <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Live Preview</span>
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
+                      announcementForm.enabled && announcementForm.text.trim()
+                        ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                        : 'bg-slate-100 text-slate-500 border border-slate-200'
+                    }`}>
+                      {announcementForm.enabled && announcementForm.text.trim() ? 'Visible on Shop' : 'Hidden'}
+                    </span>
+                  </div>
+
+                  {announcementForm.enabled && announcementForm.text.trim() ? (
+                    <div className="w-full bg-slate-900 text-stone-200 py-2.5 overflow-hidden whitespace-nowrap rounded-xl border border-slate-800 select-none">
+                      <style>{`
+                        @keyframes admin-marquee-preview {
+                          0% { transform: translate3d(0, 0, 0); }
+                          100% { transform: translate3d(-50%, 0, 0); }
+                        }
+                        .animate-admin-marquee {
+                          display: inline-flex;
+                          width: max-content;
+                          animation: admin-marquee-preview 30s linear infinite;
+                        }
+                      `}</style>
+                      <div className="animate-admin-marquee flex items-center gap-12 text-[10px] font-mono tracking-[0.22em] uppercase font-semibold pr-12">
+                        {[...Array(10)].map((_, i) => (
+                          <div key={i} className="flex items-center gap-2 shrink-0">
+                            {announcementForm.icon && <span className="text-orange-400">{announcementForm.icon}</span>}
+                            <span>{announcementForm.text}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full bg-slate-50 text-slate-400 text-xs font-mono py-3 text-center rounded-xl border border-dashed border-slate-200">
+                      Announcement bar is currently hidden on the storefront.
+                    </div>
+                  )}
+                </div>
+
+                {/* Editor Form */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onUpdateAnnouncement({
+                      ...announcementForm,
+                      text: announcementForm.text.trim(),
+                      icon: announcementForm.icon.trim(),
+                    });
+                    setAnnouncementSaved(true);
+                    setTimeout(() => setAnnouncementSaved(false), 2500);
+                  }}
+                  className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-5"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Scrolling Text Message
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={announcementForm.text}
+                      onChange={(e) => setAnnouncementForm({ ...announcementForm, text: e.target.value })}
+                      placeholder="e.g. FREE DELIVERY ON ORDERS OVER TK 1,500 • USE CODE LOOM10"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00] focus:ring-2 focus:ring-orange-500/20 resize-none"
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1.5">
+                      Tip: Displayed in uppercase monospace across the scrolling bar at the top of the shop.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Leading Icon / Emoji (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={8}
+                      value={announcementForm.icon}
+                      onChange={(e) => setAnnouncementForm({ ...announcementForm, icon: e.target.value })}
+                      placeholder="✨"
+                      className="w-32 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:bg-white focus:border-[#FF8A00]"
+                    />
+                  </div>
+
+                  <label className="flex items-center justify-between p-4 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100 transition-colors">
+                    <div>
+                      <span className="text-xs font-bold text-slate-700 block">Show Announcement Bar</span>
+                      <span className="text-[11px] text-slate-500">Toggle visibility at the top of the storefront</span>
+                    </div>
+                    <div className="relative flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={announcementForm.enabled}
+                        onChange={(e) => setAnnouncementForm({ ...announcementForm, enabled: e.target.checked })}
+                        className="sr-only"
+                      />
+                      <div className={`w-11 h-6 rounded-full transition-colors ${announcementForm.enabled ? 'bg-emerald-500' : 'bg-slate-300'}`}></div>
+                      <div className={`absolute left-1 top-1 w-4 h-4 rounded-full bg-white transition-transform ${announcementForm.enabled ? 'translate-x-5' : 'translate-x-0'} shadow-sm`}></div>
+                    </div>
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setAnnouncementForm(defaultAnnouncement)}
+                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset to Default
+                    </button>
+
+                    <div className="flex items-center gap-3">
+                      {announcementSaved && (
+                        <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
+                          <Check className="w-4 h-4" /> Saved!
+                        </span>
+                      )}
+                      <button
+                        type="submit"
+                        className="px-5 py-2.5 bg-[#FF8A00] hover:bg-[#e07a00] text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-orange-500/20 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Save className="w-4 h-4" />
+                        Save Announcement
+                      </button>
+                    </div>
+                  </div>
+                </form>
               </motion.div>
             ) : activeTab === 'revenue' ? (
               <motion.div
